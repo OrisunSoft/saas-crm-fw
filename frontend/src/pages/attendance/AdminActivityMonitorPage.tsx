@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from '../../lib/api';
+import { LiveStreamItem, startViewerSignaling } from '../../lib/screenShare';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Card, PageHeader } from '../../components/ui';
 import {
@@ -79,6 +80,26 @@ function formatDuration(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function LiveVideo({
+  stream,
+  className,
+  style,
+}: {
+  stream: MediaStream;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) {
+      el.srcObject = stream;
+      void el.play().catch(() => {});
+    }
+  }, [stream]);
+  return <video ref={ref} autoPlay playsInline muted className={className} style={style} />;
+}
+
 export function AdminActivityMonitorPage() {
   const { toast } = useToast();
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -87,13 +108,59 @@ export function AdminActivityMonitorPage() {
   const [employees, setEmployees] = useState<EmployeeOverview[]>([]);
   const [calls, setCalls] = useState<AdminCallLog[]>([]);
   const [liveScreens, setLiveScreens] = useState<LiveScreenItem[]>([]);
+  const [liveStreams, setLiveStreams] = useState<LiveStreamItem[]>([]);
   const [autoRefreshScreens, setAutoRefreshScreens] = useState(true);
   const [zoomedEmployeeId, setZoomedEmployeeId] = useState<number | null>(null);
   const [zoomScale, setZoomScale] = useState<number>(1);
+
+  type CombinedScreen = {
+    employeeId: number;
+    employeeName: string;
+    employeeCode: string;
+    deviceType: string;
+    stream: MediaStream | null;
+    imageDataUrl: string | null;
+    capturedAt: string;
+    isWebRtc: boolean;
+  };
+
+  const combinedScreens = useMemo<CombinedScreen[]>(() => {
+    const map = new Map<number, CombinedScreen>();
+    for (const s of liveScreens) {
+      map.set(s.employeeId, {
+        employeeId: s.employeeId,
+        employeeName: s.employeeName,
+        employeeCode: s.employeeCode,
+        deviceType: s.deviceType,
+        stream: null,
+        imageDataUrl: s.imageDataUrl,
+        capturedAt: s.capturedAt,
+        isWebRtc: false,
+      });
+    }
+    for (const st of liveStreams) {
+      map.set(st.employeeId, {
+        employeeId: st.employeeId,
+        employeeName: st.employeeName,
+        employeeCode: st.employeeCode,
+        deviceType: st.deviceType,
+        stream: st.stream,
+        imageDataUrl: null,
+        capturedAt: new Date().toISOString(),
+        isWebRtc: true,
+      });
+    }
+    return [...map.values()];
+  }, [liveScreens, liveStreams]);
+
   const zoomedScreen = useMemo(
-    () => (zoomedEmployeeId ? liveScreens.find((s) => s.employeeId === zoomedEmployeeId) ?? null : null),
-    [liveScreens, zoomedEmployeeId]
+    () => (zoomedEmployeeId ? combinedScreens.find((s) => s.employeeId === zoomedEmployeeId) ?? null : null),
+    [combinedScreens, zoomedEmployeeId]
   );
+
+  useEffect(() => {
+    return startViewerSignaling(setLiveStreams);
+  }, []);
 
   const loadLiveScreens = async () => {
     try {
@@ -270,22 +337,22 @@ export function AdminActivityMonitorPage() {
           </div>
         </div>
 
-        {liveScreens.length === 0 ? (
+        {combinedScreens.length === 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             <div className="rounded-md border border-slate-300 overflow-hidden bg-white shadow-sm flex flex-col">
               <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between bg-slate-50 text-xs text-slate-500">
-                <span className="font-medium text-slate-700">Live Screen Wall (16:9 Rectangle)</span>
+                <span className="font-medium text-slate-700">Live Screen Wall (Zoom / Meet Style)</span>
                 <span>0 active</span>
               </div>
               <div className="aspect-video w-full bg-slate-950 flex flex-col items-center justify-center px-4 text-center text-xs text-slate-400">
                 <Monitor className="w-7 h-7 mb-1.5 text-slate-500" />
-                <p>Waiting for employee screen snapshots (every 10s)</p>
+                <p>Waiting for employees to share live screen</p>
               </div>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {liveScreens.map((sc) => (
+            {combinedScreens.map((sc) => (
               <div
                 key={sc.employeeId}
                 className="rounded-md border border-slate-300 overflow-hidden bg-white shadow-sm flex flex-col"
@@ -296,7 +363,7 @@ export function AdminActivityMonitorPage() {
                       {sc.employeeName}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      {sc.employeeCode} · {new Date(sc.capturedAt).toLocaleTimeString()}
+                      {sc.employeeCode} · {sc.isWebRtc ? 'Live WebRTC Stream' : new Date(sc.capturedAt).toLocaleTimeString()}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -328,8 +395,8 @@ export function AdminActivityMonitorPage() {
                   }}
                   className="bg-slate-950 w-full flex items-center justify-center cursor-pointer overflow-hidden relative p-2 min-h-[210px]"
                 >
-                  <span className="absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded bg-emerald-600/90 text-white text-[10px] font-semibold tracking-wide">
-                    10s LIVE
+                  <span className={`absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded text-white text-[10px] font-semibold tracking-wide ${sc.isWebRtc ? 'bg-red-600' : 'bg-emerald-600/90'}`}>
+                    {sc.isWebRtc ? 'LIVE' : '10s LIVE'}
                   </span>
                   <span className="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded bg-black/75 text-white text-[11px] font-medium backdrop-blur-sm">
                     {sc.employeeName} ({sc.employeeCode})
@@ -341,11 +408,17 @@ export function AdminActivityMonitorPage() {
                         : 'aspect-video w-full rounded border border-slate-800 bg-black overflow-hidden flex items-center justify-center'
                     }
                   >
-                    <img
-                      src={sc.imageDataUrl}
-                      alt={`${sc.employeeName} screen`}
-                      className="w-full h-full object-contain"
-                    />
+                    {sc.stream ? (
+                      <LiveVideo stream={sc.stream} className="w-full h-full object-contain" />
+                    ) : sc.imageDataUrl ? (
+                      <img
+                        src={sc.imageDataUrl}
+                        alt={`${sc.employeeName} screen`}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-xs text-slate-400">Connecting live stream...</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -397,12 +470,22 @@ export function AdminActivityMonitorPage() {
               </div>
             </div>
             <div className="bg-black overflow-auto max-h-[82vh] flex items-center justify-center p-2">
-              <img
-                src={zoomedScreen.imageDataUrl}
-                alt={zoomedScreen.employeeName}
-                style={{ transform: `scale(${zoomScale})`, transformOrigin: 'top center' }}
-                className="max-h-[78vh] w-auto object-contain transition-transform duration-150"
-              />
+              {zoomedScreen.stream ? (
+                <LiveVideo
+                  stream={zoomedScreen.stream}
+                  style={{ transform: `scale(${zoomScale})`, transformOrigin: 'top center' }}
+                  className="max-h-[78vh] w-auto object-contain transition-transform duration-150"
+                />
+              ) : zoomedScreen.imageDataUrl ? (
+                <img
+                  src={zoomedScreen.imageDataUrl}
+                  alt={zoomedScreen.employeeName}
+                  style={{ transform: `scale(${zoomScale})`, transformOrigin: 'top center' }}
+                  className="max-h-[78vh] w-auto object-contain transition-transform duration-150"
+                />
+              ) : (
+                <span className="text-sm text-slate-400 py-12">Connecting live stream...</span>
+              )}
             </div>
           </div>
         </div>

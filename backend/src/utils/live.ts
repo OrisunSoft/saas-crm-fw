@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { queryRows } from '../config/db.js';
 import { loadTenantContext } from '../middleware/auth.js';
 import { AuthJwtPayload } from '../types/auth.js';
+import { createScreenLiveWss } from './screenLive.js';
 
 /** Chat number of the whole team. Any other chat has the user id of the other person. */
 export const TEAM = 0;
@@ -80,9 +81,26 @@ async function passOnTyping({ tenantId, userId }: Person, chat: unknown): Promis
   push(tenantId, others, { type: 'typing', userId, chat: chat === TEAM ? TEAM : userId });
 }
 
-/** The live connection of the chat. Messages are sent over the normal API, this only tells. */
+/** The live connection of the chat & WebRTC screen-share signaling. */
 export function startLive(server: Server): void {
-  const live = new WebSocketServer({ server, path: '/api/chat/live', maxPayload: 4096 });
+  const live = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const screenLive = createScreenLiveWss();
+
+  server.on('upgrade', (request, socket, head) => {
+    const urlPath = (request.url || '').split('?')[0];
+    if (urlPath === '/api/chat/live') {
+      live.handleUpgrade(request, socket, head, (ws) => {
+        live.emit('connection', ws, request);
+      });
+    } else if (urlPath === '/api/screen/live') {
+      screenLive.handleUpgrade(request, socket, head, (ws) => {
+        screenLive.emit('connection', ws, request);
+      });
+    } else {
+      socket.destroy();
+    }
+  });
+
   // The HTTP server reports the same error, for example when the port is taken.
   live.on('error', () => {});
   const answered = new WeakSet<WebSocket>();

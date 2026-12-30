@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../lib/api';
+import { startSharerSignaling } from '../../lib/screenShare';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Card, PageHeader } from '../../components/ui';
 import {
@@ -110,13 +111,18 @@ export function ActivityTrackerPage() {
   const timerRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // 10-second Ephemeral Screen Snapshot state (zero storage)
+  // Live WebRTC Screen Share state (Zoom/Meet style, zero storage) + mobile fallback
   const [screenSharing, setScreenSharing] = useState(false);
+  const [liveWebRtcActive, setLiveWebRtcActive] = useState(false);
   const [lastSnapshotUrl, setLastSnapshotUrl] = useState<string | null>(null);
   const [lastSnapshotAt, setLastSnapshotAt] = useState<string | null>(null);
   const [nextShotIn, setNextShotIn] = useState(10);
+  const [appLogName, setAppLogName] = useState('Instagram');
+  const [appLogMins, setAppLogMins] = useState('10');
+  const [loggingApp, setLoggingApp] = useState(false);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const stopWebRtcRef = useRef<(() => void) | null>(null);
   const screenTimerRef = useRef<number | null>(null);
   const countdownTimerRef = useRef<number | null>(null);
   const canUseDisplayMedia =
@@ -132,6 +138,10 @@ export function ActivityTrackerPage() {
   };
 
   const stopScreenSharing = async (notifyServer = true) => {
+    if (stopWebRtcRef.current) {
+      stopWebRtcRef.current();
+      stopWebRtcRef.current = null;
+    }
     if (screenTimerRef.current) {
       window.clearInterval(screenTimerRef.current);
       screenTimerRef.current = null;
@@ -144,6 +154,10 @@ export function ActivityTrackerPage() {
       screenStreamRef.current.getTracks().forEach((t) => t.stop());
       screenStreamRef.current = null;
     }
+    if (screenVideoRef.current) {
+      screenVideoRef.current.srcObject = null;
+    }
+    setLiveWebRtcActive(false);
     setScreenSharing(false);
     setNextShotIn(10);
     if (notifyServer) {
@@ -182,8 +196,8 @@ export function ActivityTrackerPage() {
     }
   };
 
-  // Unified 10s Screen Share: on Desktop/Laptop opens Zoom-style "Entire Screen" picker so work outside
-  // the browser is also visible; on Mobile browsers without getDisplayMedia, falls back to Self Screen Snapshot.
+  // Live Zoom/Meet-style WebRTC Screen Share: streams full OS screen (outside browser & all apps) at 15-30 fps.
+  // Falls back to Self Screen Snapshot only on mobile browsers that lack getDisplayMedia.
   const startUnifiedScreenShare = async () => {
     if (!consent.trackingActive) {
       toast('Please click "Start Tracking" above first.', 'error');
@@ -192,8 +206,7 @@ export function ActivityTrackerPage() {
     if (canUseDisplayMedia) {
       try {
         const stream = await navigator.mediaDevices.getDisplayMedia({
-          // Prefer Entire Screen so apps outside the browser are captured cleanly
-          video: { displaySurface: 'monitor', frameRate: { ideal: 1, max: 2 } } as MediaTrackConstraints,
+          video: { displaySurface: 'monitor', frameRate: { ideal: 15, max: 30 } } as MediaTrackConstraints,
           audio: false,
         });
         screenStreamRef.current = stream;
@@ -203,26 +216,21 @@ export function ActivityTrackerPage() {
             void stopScreenSharing(true);
           };
         }
-        const video = screenVideoRef.current;
-        if (video) {
-          video.srcObject = stream;
-          await video.play();
-        }
+        setLiveWebRtcActive(true);
         setScreenSharing(true);
-        setNextShotIn(10);
-        window.setTimeout(() => {
-          void captureAndSendSnapshot();
-        }, 400);
-        screenTimerRef.current = window.setInterval(() => {
-          void captureAndSendSnapshot();
-        }, 10_000);
-        countdownTimerRef.current = window.setInterval(() => {
-          setNextShotIn((prev) => (prev <= 1 ? 10 : prev - 1));
-        }, 1000);
-        toast('Full-device screen sharing started (10s snapshots, works outside browser too).', 'success');
+        // Attach stream to visible <video> preview on next frame
+        window.requestAnimationFrame(() => {
+          const video = screenVideoRef.current;
+          if (video) {
+            video.srcObject = stream;
+            void video.play().catch(() => {});
+          }
+        });
+        // Start true WebRTC peer signaling (zero lag live video to Admin Monitor)
+        stopWebRtcRef.current = startSharerSignaling(stream, detectDeviceType());
+        toast('Live screen sharing started (Zoom-style, visible across all apps & OS).', 'success');
         return;
       } catch (err) {
-        // If user explicitly cancelled the screen picker, do not silently fall back
         const name = typeof err === 'object' && err !== null && 'name' in err ? String((err as { name?: unknown }).name) : '';
         if (name === 'NotAllowedError' || name === 'AbortError') {
           toast('Screen share cancelled. Choose "Entire Screen" in the popup to share apps outside the browser.', 'info');
@@ -231,6 +239,27 @@ export function ActivityTrackerPage() {
       }
     }
     await startSelfScreenSharing();
+  };
+
+  const logAppUsageEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!consent.trackingActive || !consent.appUsageAllowed) {
+      toast('Enable "Start Tracking" with App Usage allowed first.', 'error');
+      return;
+    }
+    const mins = Math.max(1, Math.min(1440, Number(appLogMins || 0)));
+    setLoggingApp(true);
+    try {
+      await api.post('/activity-tracker/app-usage', {
+        entries: [{ appName: appLogName, minutesSpent: mins }],
+      });
+      toast(`Logged ${mins} min for ${appLogName}.`, 'success');
+      await loadStatus();
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setLoggingApp(false);
+    }
   };
 
   const startSelfScreenSharing = async () => {
@@ -909,24 +938,26 @@ export function ActivityTrackerPage() {
         </Card>
       </div>
 
-      {/* 10-Second Ephemeral Screen Snapshot Sharing (Zero Storage) */}
+      {/* Live Screen Share (Zoom/Meet Style · Zero Storage) */}
       <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Monitor className="w-5 h-5 text-slate-900" />
             <div>
-              <h2 className="font-semibold text-slate-900">Work Screen Snapshot (Every 10 Seconds · Zero Storage)</h2>
+              <h2 className="font-semibold text-slate-900">Live Screen Share (Zoom / Meet Style · Zero Storage)</h2>
               <p className="text-xs text-slate-500">
-                Sends a compressed snapshot every 10s to Admin Monitor in RAM only — never saved to disk or database.
+                Streams your entire device screen live to Admin Monitor via WebRTC — works across all apps &amp; OS windows with zero lag and zero storage.
               </p>
             </div>
           </div>
           <Badge variant={screenSharing ? 'emerald' : 'slate'}>
-            {screenSharing ? `Sharing · Next in ${nextShotIn}s` : 'Not Sharing'}
+            {liveWebRtcActive
+              ? 'LIVE STREAMING'
+              : screenSharing
+                ? `Sharing · Next in ${nextShotIn}s`
+                : 'Not Sharing'}
           </Badge>
         </div>
-
-        <video ref={screenVideoRef} muted playsInline className="hidden" />
 
         <div className="flex flex-wrap items-center gap-3">
           {!screenSharing ? (
@@ -937,7 +968,7 @@ export function ActivityTrackerPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-40"
             >
               <Monitor className="w-4 h-4" />
-              Share Screen (10s)
+              Share Live Screen
             </button>
           ) : (
             <button
@@ -946,10 +977,10 @@ export function ActivityTrackerPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 text-white text-sm font-medium hover:bg-red-700"
             >
               <MonitorOff className="w-4 h-4" />
-              Stop Screen Snapshot
+              Stop Live Screen
             </button>
           )}
-          {lastSnapshotAt && (
+          {lastSnapshotAt && !liveWebRtcActive && (
             <span className="text-xs text-slate-500">Last snapshot sent at {lastSnapshotAt}</span>
           )}
         </div>
@@ -957,10 +988,10 @@ export function ActivityTrackerPage() {
         <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-medium text-slate-700">
-              Screen Preview ({detectDeviceType() === 'MOBILE' ? '9:16 Mobile' : '16:9 Rectangle'} · RAM-only)
+              Screen Preview ({detectDeviceType() === 'MOBILE' ? '9:16 Mobile' : '16:9 Rectangle'} · Live WebRTC)
             </p>
-            {lastSnapshotAt && (
-              <span className="text-[11px] text-slate-500">Updated {lastSnapshotAt}</span>
+            {liveWebRtcActive && (
+              <span className="text-[11px] font-semibold text-emerald-700">LIVE · 0s lag</span>
             )}
           </div>
           <div
@@ -970,7 +1001,15 @@ export function ActivityTrackerPage() {
                 : 'w-full max-w-2xl aspect-video rounded-md border border-slate-300 bg-slate-950 overflow-hidden flex items-center justify-center relative'
             }
           >
-            {lastSnapshotUrl ? (
+            {liveWebRtcActive ? (
+              <video
+                ref={screenVideoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-contain"
+              />
+            ) : lastSnapshotUrl ? (
               <img
                 src={lastSnapshotUrl}
                 alt="Latest screen snapshot"
@@ -979,9 +1018,9 @@ export function ActivityTrackerPage() {
             ) : (
               <div className="text-center px-4 text-xs text-slate-400">
                 <Monitor className="w-7 h-7 mx-auto mb-1.5 text-slate-500" />
-                <p>16:9 Rectangular Screen Preview</p>
+                <p>16:9 Live Screen Preview</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Click &ldquo;Start 10s Screen Snapshot&rdquo; above to share your screen every 10 seconds.
+                  Click &ldquo;Share Live Screen&rdquo; above and pick &ldquo;Entire Screen&rdquo; to share all apps &amp; OS windows.
                 </p>
               </div>
             )}
@@ -993,9 +1032,38 @@ export function ActivityTrackerPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-slate-900">Today&apos;s App Usage (My Device)</h3>
+            <h3 className="font-semibold text-slate-900">Today&apos;s App &amp; Social Media Usage</h3>
             <span className="text-xs text-slate-500">{appUsage.length} apps</span>
           </div>
+          <form onSubmit={logAppUsageEntry} className="flex flex-wrap items-center gap-2 pt-1 pb-2 border-b border-slate-100">
+            <select
+              value={appLogName}
+              onChange={(e) => setAppLogName(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white"
+            >
+              <option value="Instagram">Instagram (Social)</option>
+              <option value="Facebook">Facebook (Social)</option>
+              <option value="YouTube">YouTube (Video)</option>
+              <option value="WhatsApp Business">WhatsApp Business (Work)</option>
+              <option value="Founders Workplace">Founders Workplace (Work)</option>
+            </select>
+            <input
+              type="number"
+              min={1}
+              max={1440}
+              value={appLogMins}
+              onChange={(e) => setAppLogMins(e.target.value)}
+              className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+              placeholder="Min"
+            />
+            <button
+              type="submit"
+              disabled={loggingApp || !consent.trackingActive || !consent.appUsageAllowed}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-40"
+            >
+              {loggingApp ? 'Syncing...' : 'Sync Usage'}
+            </button>
+          </form>
           {appUsage.length === 0 ? (
             <p className="text-sm text-slate-500 py-4">
               No app usage logs synced today yet. Android companion syncs usage to <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">/api/activity-tracker/app-usage</code> when tracking is active.
