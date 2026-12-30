@@ -108,13 +108,28 @@ class CallAndAppTrackerService : Service() {
     private fun startCallAudioRecording() {
         val outFile = File(cacheDir, "sales_call_${System.currentTimeMillis()}.m4a")
         currentAudioFile = outFile
-        recorder = MediaRecorder().apply {
-            setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            setOutputFile(outFile.absolutePath)
-            prepare()
-            start()
+        val sources = listOf(
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC
+        )
+        for (src in sources) {
+            try {
+                recorder = MediaRecorder().apply {
+                    setAudioSource(src)
+                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    setAudioEncodingBitRate(64000)
+                    setAudioSamplingRate(16000)
+                    setOutputFile(outFile.absolutePath)
+                    prepare()
+                    start()
+                }
+                return
+            } catch (_: Exception) {
+                recorder?.release()
+                recorder = null
+            }
         }
     }
 

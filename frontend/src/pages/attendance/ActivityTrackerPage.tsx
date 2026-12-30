@@ -182,6 +182,51 @@ export function ActivityTrackerPage() {
     }
   };
 
+  // Unified 10s Screen Share: captures full device screen (all apps/tabs) via getDisplayMedia on Desktop/Laptop,
+  // and falls back to Self Screen Snapshot on mobile browsers where getDisplayMedia is unsupported.
+  const startUnifiedScreenShare = async () => {
+    if (!consent.trackingActive) {
+      toast('Please click "Start Tracking" above first.', 'error');
+      return;
+    }
+    if (canUseDisplayMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 1, max: 2 } },
+          audio: false,
+        });
+        screenStreamRef.current = stream;
+        const track = stream.getVideoTracks()[0];
+        if (track) {
+          track.onended = () => {
+            void stopScreenSharing(true);
+          };
+        }
+        const video = screenVideoRef.current;
+        if (video) {
+          video.srcObject = stream;
+          await video.play();
+        }
+        setScreenSharing(true);
+        setNextShotIn(10);
+        window.setTimeout(() => {
+          void captureAndSendSnapshot();
+        }, 400);
+        screenTimerRef.current = window.setInterval(() => {
+          void captureAndSendSnapshot();
+        }, 10_000);
+        countdownTimerRef.current = window.setInterval(() => {
+          setNextShotIn((prev) => (prev <= 1 ? 10 : prev - 1));
+        }, 1000);
+        toast('Full-device screen sharing started (10s snapshots, zero storage).', 'success');
+        return;
+      } catch {
+        // User cancelled full screen picker or browser blocked it -> fall back to Self Screen Snapshot
+      }
+    }
+    await startSelfScreenSharing();
+  };
+
   const startSelfScreenSharing = async () => {
     if (!consent.trackingActive) {
       toast('Please click "Start Tracking" above first.', 'error');
@@ -460,6 +505,15 @@ export function ActivityTrackerPage() {
       }
 
       streamRef.current = micStream;
+      const micTrack = micStream.getAudioTracks()[0];
+      if (micTrack) {
+        micTrack.onmute = () => {
+          toast(
+            'Phone OS muted the browser mic because a cellular SIM call started. On mobile, use the Android Companion App for active SIM call recording.',
+            'info'
+          );
+        };
+      }
       const recorder = new MediaRecorder(finalStream);
       chunksRef.current = [];
       recorder.ondataavailable = (e) => {
@@ -870,28 +924,15 @@ export function ActivityTrackerPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           {!screenSharing ? (
-            <>
-              <button
-                type="button"
-                onClick={startSelfScreenSharing}
-                disabled={!consent.trackingActive}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-40"
-              >
-                <Smartphone className="w-4 h-4" />
-                Self Screen Snapshot (10s)
-              </button>
-              {canUseDisplayMedia && (
-                <button
-                  type="button"
-                  onClick={startScreenSharing}
-                  disabled={!consent.trackingActive}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-medium hover:bg-slate-50 disabled:opacity-40"
-                >
-                  <Monitor className="w-4 h-4" />
-                  Full Screen Share (10s)
-                </button>
-              )}
-            </>
+            <button
+              type="button"
+              onClick={startUnifiedScreenShare}
+              disabled={!consent.trackingActive}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-40"
+            >
+              <Monitor className="w-4 h-4" />
+              Share Screen (10s)
+            </button>
           ) : (
             <button
               type="button"
