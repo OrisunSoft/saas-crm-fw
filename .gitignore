@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+.DS_Store
+.impeccable/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Uploaded files
+/backend/uploads/*
+
+# Local Netlify folder
+.netlify

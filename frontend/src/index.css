@@ -1,0 +1,594 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Fast start and a long soft stop, like an iOS sheet. */
+  --glide: cubic-bezier(0.32, 0.72, 0, 1);
+  --theme-primary: #0f172a;
+  --theme-primary-fg: #ffffff;
+  --theme-bg: #f8fafc;
+  --theme-surface: #ffffff;
+  --theme-text: #0f172a;
+  --theme-text-muted: #64748b;
+  --theme-sidebar-text: #334155;
+  --theme-border: #e2e8f0;
+  --theme-radius: 10px;
+  --theme-font: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Hide default browser scrollbars while keeping scrolling functional */
+html,
+body,
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
+
+@layer base {
+  html {
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+  body {
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
+    font-family: var(--theme-font);
+    @apply text-sm;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+  h1 {
+    letter-spacing: -0.025em;
+  }
+  h2 {
+    letter-spacing: -0.015em;
+  }
+  /* Extra space between letters breaks joined Hindi, Marathi, and Gujarati letters. */
+  :lang(hi) *,
+  :lang(mr) *,
+  :lang(gu) * {
+    letter-spacing: normal !important;
+  }
+  :focus-visible {
+    outline: 2px solid #1d1d1f;
+    outline-offset: 2px;
+  }
+
+  /* Buttons react the moment they are pressed. */
+  button,
+  a,
+  select,
+  input {
+    transition:
+      transform 0.25s var(--glide),
+      background-color 0.2s,
+      border-color 0.2s,
+      color 0.2s,
+      box-shadow 0.2s,
+      opacity 0.2s;
+    touch-action: manipulation;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.96);
+    transition-duration: 0.08s;
+  }
+}
+
+/* ---- Dynamic Tenant Theme Overrides ---- */
+[data-custom-theme='true'] .app-canvas {
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+
+[data-custom-theme='true'] .app-surface,
+[data-custom-theme='true'] .metal,
+[data-custom-theme='true'] .glass,
+[data-custom-theme='true'] .bg-white {
+  background-image: none !important;
+  background-color: var(--theme-surface) !important;
+  color: var(--theme-text);
+  border-color: var(--theme-border) !important;
+}
+
+[data-custom-theme='true'] .bg-slate-50 {
+  background-color: var(--theme-bg) !important;
+}
+
+[data-custom-theme='true'] header.bg-white\/80 {
+  background-color: var(--theme-surface) !important;
+  border-color: var(--theme-border) !important;
+}
+
+.app-sidebar {
+  background-color: #ffffff;
+}
+
+[data-custom-theme='true'] .app-sidebar {
+  background-color: var(--theme-sidebar-bg, var(--theme-surface, #ffffff)) !important;
+  color: var(--theme-sidebar-text) !important;
+  border-color: var(--theme-border) !important;
+}
+
+[data-custom-theme='true'] .app-sidebar .sidebar-brand-title,
+[data-custom-theme='true'] .app-sidebar .text-slate-900 {
+  color: var(--theme-sidebar-text) !important;
+}
+
+[data-custom-theme='true'] .app-sidebar .sidebar-nav-item:not(.is-active) {
+  color: var(--theme-sidebar-text) !important;
+}
+
+[data-custom-theme='true'] .app-sidebar .sidebar-nav-item:not(.is-active):hover {
+  background-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+[data-custom-theme='true'] .text-slate-900,
+[data-custom-theme='true'] .text-slate-800,
+[data-custom-theme='true'] .text-slate-700 {
+  color: var(--theme-text) !important;
+}
+
+[data-custom-theme='true'] .text-slate-500,
+[data-custom-theme='true'] .text-slate-600,
+[data-custom-theme='true'] .text-slate-400 {
+  color: var(--theme-text-muted) !important;
+}
+
+[data-custom-theme='true'] .border-slate-200,
+[data-custom-theme='true'] .border-slate-100 {
+  border-color: var(--theme-border) !important;
+}
+
+[data-custom-theme='true'] button.bg-slate-900,
+[data-custom-theme='true'] a.bg-slate-900,
+[data-custom-theme='true'] .bg-slate-900.text-white {
+  background-image: none !important;
+  background-color: var(--theme-primary) !important;
+  color: var(--theme-primary-fg) !important;
+}
+
+[data-design-template='glass'] .bg-white {
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+}
+
+[data-design-template='minimal'] .bg-white {
+  box-shadow: none !important;
+}
+
+[data-design-template='editorial'] .bg-white {
+  border-width: 1.5px !important;
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.08);
+}
+
+[data-sidebar-style='dark'] .app-sidebar {
+  background-color: #0b1120 !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-sidebar-style='dark'] .app-sidebar .sidebar-brand-title {
+  color: #ffffff !important;
+}
+
+[data-sidebar-style='dark'] .app-sidebar .sidebar-nav-item:not(.is-active) {
+  color: #cbd5e1 !important;
+}
+
+[data-sidebar-style='dark'] .app-sidebar .sidebar-nav-item:not(.is-active):hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+.sidebar-nav-item.is-active {
+  background-image: none !important;
+  background-color: var(--theme-primary) !important;
+  color: var(--theme-primary-fg) !important;
+}
+
+.theme-primary-btn {
+  background-color: var(--theme-primary) !important;
+  color: var(--theme-primary-fg) !important;
+}
+
+[data-theme-density='compact'] main {
+  padding: 0.75rem 1rem !important;
+}
+
+[data-theme-density='spacious'] main {
+  padding: 2rem 2.25rem !important;
+}
+
+.rounded-xl,
+.rounded-lg {
+  border-radius: var(--theme-radius);
+}
+
+/* Keep Leaflet internal z-index panes (400-1000) isolated inside the map container */
+.leaflet-container {
+  z-index: 10 !important;
+  isolation: isolate;
+}
+
+/* ---- Metal and glass ---- */
+.metal {
+  background: linear-gradient(160deg, #ffffff 0%, #ededf0 55%, #dcdce0 100%);
+}
+.metal-dark {
+  background: linear-gradient(160deg, #48484a 0%, #1d1d1f 45%, #000000 100%);
+}
+button.bg-slate-900,
+a.bg-slate-900 {
+  background-image: linear-gradient(180deg, #48484a, #1d1d1f);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.2);
+}
+.glass {
+  background: rgb(255 255 255 / 0.72);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+.card {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -16px rgb(0 0 0 / 0.12);
+}
+a > .card,
+button > .card {
+  transition: transform 0.4s var(--glide), box-shadow 0.4s var(--glide), border-color 0.2s;
+}
+a:hover > .card,
+button:hover > .card {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -18px rgb(0 0 0 / 0.28);
+}
+a:active > .card {
+  transform: scale(0.98);
+  transition-duration: 0.08s;
+}
+
+/* A faint line that works on both light and dark panels. */
+.hairline {
+  border-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* ---- Things that arrive ---- */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes slide-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes grow-up {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes grow-right {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes reveal-right {
+  from {
+    clip-path: inset(-10px 100% -10px 0);
+  }
+  to {
+    clip-path: inset(-10px 0 -10px 0);
+  }
+}
+@keyframes seat {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+@keyframes typing-dot {
+  30% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+  60%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes raise-stage {
+  from {
+    transform: perspective(1200px) rotateX(42deg) scale(0.92);
+  }
+}
+.rise {
+  animation: rise 0.5s var(--glide) backwards;
+}
+.animate-page-in {
+  animation: rise 0.28s var(--glide) backwards;
+}
+.slide-from-left {
+  animation: slide-from-left 0.4s var(--glide);
+}
+.grow-up {
+  transform-origin: bottom;
+  animation: grow-up 0.7s var(--glide) backwards;
+}
+.grow-right {
+  transform-origin: left;
+  animation: grow-right 0.7s var(--glide) backwards;
+}
+/* No end state is kept, so nothing is cut off afterwards. */
+.reveal-right {
+  animation: reveal-right 1s var(--glide);
+}
+.seat {
+  animation: seat 0.5s var(--glide) backwards;
+}
+.typing-dot {
+  opacity: 0.45;
+  animation: typing-dot 1.1s ease-in-out infinite;
+}
+.stage {
+  transform: perspective(1200px) rotateX(8deg);
+  animation: raise-stage 0.9s var(--glide);
+}
+
+/* ---- Dialogs: enter and leave along the same path, and can turn back midway ---- */
+.sheet {
+  --away: translateY(28px) scale(0.95);
+  opacity: 0;
+  transform: var(--away);
+  transition:
+    opacity 0.3s,
+    transform 0.45s var(--glide),
+    overlay 0.45s allow-discrete,
+    display 0.45s allow-discrete;
+}
+.sheet.drawer {
+  --away: translateX(100%);
+  opacity: 1;
+}
+.sheet[open] {
+  display: flex;
+  opacity: 1;
+  transform: none;
+}
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.45);
+  opacity: 0;
+  transition: opacity 0.35s, overlay 0.45s allow-discrete, display 0.45s allow-discrete;
+}
+.sheet[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  .sheet[open] {
+    opacity: 0;
+    transform: var(--away);
+  }
+  .sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* ---- Small panel that grows out of its button ---- */
+.popover-panel {
+  transform-origin: top right;
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 0.2s,
+    transform 0.3s var(--glide),
+    overlay 0.3s allow-discrete,
+    display 0.3s allow-discrete;
+}
+.popover-panel:popover-open {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .popover-panel:popover-open {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-name: none !important;
+    transition-property: opacity, background-color, color, overlay, display !important;
+  }
+  .stage {
+    transform: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: #ffffff;
+    backdrop-filter: none;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  /* A larger text size on the screen must not push a payslip onto a second page. */
+  html {
+    font-size: 100% !important;
+  }
+  * {
+    animation: none !important;
+    print-color-adjust: exact;
+  }
+  main {
+    padding: 0 !important;
+  }
+  .payslip {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    break-after: page;
+  }
+  .payslip:last-child {
+    break-after: auto;
+  }
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}
+
+/* 3D Super Admin Command Center & Liquid Storage Animations */
+@keyframes liquidWave {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes liquidBubble {
+  0% {
+    transform: translateY(0) scale(0.7);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(-28px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes signalFlow {
+  0% {
+    stroke-dashoffset: 40;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.liquid-wave-track {
+  animation: liquidWave 2.8s linear infinite;
+}
+
+.liquid-bubble {
+  animation: liquidBubble 2.4s ease-in infinite;
+}
+
+.signal-flow-line {
+  stroke-dasharray: 6 6;
+  animation: signalFlow 1.2s linear infinite;
+}
+
+.scene-3d {
+  perspective: 1100px;
+}
+
+.card-3d {
+  transform-style: preserve-3d;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease;
+}
+
+.card-3d:hover {
+  transform: translateY(-3px) rotateX(2deg) rotateY(-2deg);
+}
+
+.tank-3d {
+  transform: rotateX(6deg) rotateY(-10deg);
+  transform-style: preserve-3d;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tank-3d:hover {
+  transform: rotateX(2deg) rotateY(-3deg) scale(1.03);
+}
+
+/* Hide Edge/IE native password reveal icon so custom eye toggle never collides */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+/* ---- 3D Founders Workplace Website & Reel Transitions ---- */
+@keyframes fw-spin-3d {
+  0% {
+    transform: rotateX(-18deg) rotateY(0deg);
+  }
+  50% {
+    transform: rotateX(14deg) rotateY(180deg);
+  }
+  100% {
+    transform: rotateX(-18deg) rotateY(360deg);
+  }
+}
+
+@keyframes fw-float-slow {
+  0%, 100% {
+    transform: translateY(0px) translateZ(0px);
+  }
+  50% {
+    transform: translateY(-10px) translateZ(18px);
+  }
+}
+
+@keyframes fw-pulse-ring {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.97) rotateX(68deg);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.03) rotateX(68deg);
+  }
+}
+
+.fw-3d-scene {
+  perspective: 1400px;
+}
+
+.fw-3d-cube {
+  transform-style: preserve-3d;
+  animation: fw-spin-3d 18s linear infinite;
+}
+
+.fw-3d-float {
+  transform-style: preserve-3d;
+  animation: fw-float-slow 5.5s ease-in-out infinite;
+}
+
+.fw-orbit-ring {
+  transform-style: preserve-3d;
+  animation: fw-pulse-ring 4.5s ease-in-out infinite;
+}
+
+.fw-reel-item {
+  opacity: 0;
+  transform: translateY(26px) scale(0.97);
+  filter: blur(4px);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fw-reel-item.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0px);
+}

@@ -1,0 +1,386 @@
+import React, { useEffect, useState } from 'react';
+import { api } from '../../lib/api';
+import { useToast } from '../../context/ToastContext';
+import { Badge, Card, Modal, PageHeader } from '../../components/ui';
+import { formatCurrencyINR } from '../../lib/format';
+import { CreditCard, Plus, Printer } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { t, tCode } from '../../lib/i18n';
+
+export function CrmInvoicesPage() {
+  const { toast } = useToast();
+  const [invoices, setInvoices] = useState<Record<string, unknown>[]>([]);
+  const [clients, setClients] = useState<Record<string, unknown>[]>([]);
+  const [printInv, setPrintInv] = useState<Record<string, unknown> | null>(null);
+
+  const [invOpen, setInvOpen] = useState(false);
+  const [invForm, setInvForm] = useState({
+    clientId: '',
+    invoiceNumber: `INV-${Date.now().toString().slice(-5)}`,
+    issueDate: new Date().toISOString().slice(0, 10),
+    dueDate: '',
+    taxAmount: 0,
+    discountAmount: 0,
+    items: [{ itemDescription: '', quantity: 1, unitPrice: 0 }],
+  });
+
+  const [payInv, setPayInv] = useState<Record<string, unknown> | null>(null);
+  const [payForm, setPayForm] = useState({
+    amount: 0,
+    paymentMethod: 'UPI',
+    transactionId: '',
+  });
+
+  const load = async () => {
+    const [i, c] = await Promise.all([api.get('/crm/invoices'), api.get('/crm/clients')]);
+    setInvoices(i.data);
+    setClients(c.data);
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  if (printInv) {
+    const items = (printInv.items as Record<string, unknown>[]) || [];
+    return (
+      <div className="bg-white p-8 max-w-3xl mx-auto border border-slate-200 rounded-xl">
+        <div className="flex justify-between items-start mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">TAX INVOICE</h1>
+            <p className="text-xs text-slate-500">#{String(printInv.invoice_number)}</p>
+          </div>
+          <div className="flex gap-2 no-print">
+            <button
+              onClick={() => window.print()}
+              className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs"
+            >
+              Print / Save PDF
+            </button>
+            <button
+              onClick={() => setPrintInv(null)}
+              className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs"
+            >
+              Back
+            </button>
+          </div>
+        </div>
+        <div className="mb-6 text-xs space-y-1">
+          <p className="font-semibold text-slate-900">Billed To: {String(printInv.client_name)}</p>
+          {Boolean(printInv.client_gst) && <p>GSTIN: {String(printInv.client_gst)}</p>}
+          {Boolean(printInv.billing_address) && <p>{String(printInv.billing_address)}</p>}
+          <p>Issue Date: {String(printInv.issue_date).slice(0, 10)}</p>
+        </div>
+        <table className="w-full text-left text-xs border-collapse mb-6">
+          <thead>
+            <tr className="border-b border-slate-300 text-slate-500">
+              <th className="py-2">Description</th>
+              <th className="py-2 text-right">Qty</th>
+              <th className="py-2 text-right">Rate</th>
+              <th className="py-2 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {items.map((it) => (
+              <tr key={String(it.id)}>
+                <td className="py-2 font-medium">{String(it.item_description)}</td>
+                <td className="py-2 text-right">{String(it.quantity)}</td>
+                <td className="py-2 text-right">{formatCurrencyINR(Number(it.unit_price))}</td>
+                <td className="py-2 text-right">{formatCurrencyINR(Number(it.total_price))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="ml-auto w-64 text-xs space-y-1">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <span>{formatCurrencyINR(Number(printInv.subtotal))}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>GST</span>
+            <span>{formatCurrencyINR(Number(printInv.tax_amount))}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Paid</span>
+            <span>{formatCurrencyINR(Number(printInv.amount_paid))}</span>
+          </div>
+          <div className="flex justify-between font-bold text-sm pt-2 border-t border-slate-200">
+            <span>Balance Due</span>
+            <span>{formatCurrencyINR(Number(printInv.balance_due))}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title={t('GST Invoices & Payments')}
+        subtitle={t('Generate GST invoices, record UPI/Bank/Cash payments, and track balance due')}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportButtons
+              name="gst-invoices"
+              rows={() =>
+                invoices.map((i) => ({
+                Invoice: i.invoice_number,
+                Client: i.client_name,
+                IssueDate: String(i.issue_date).slice(0, 10),
+                Total: i.total_amount,
+                Paid: i.amount_paid,
+                BalanceDue: i.balance_due,
+                Status: i.status,
+              }))
+              }
+            />
+            <button
+              onClick={() => setInvOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium"
+            >
+              <Plus className="w-4 h-4" /> {t('New Invoice')}
+            </button>
+          </div>
+        }
+      />
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-2xs">
+                <th className="px-4 py-3">{t('Invoice #')}</th>
+                <th className="px-4 py-3">{t('Client')}</th>
+                <th className="px-4 py-3">{t('Total / Paid')}</th>
+                <th className="px-4 py-3">{t('Balance Due')}</th>
+                <th className="px-4 py-3">{t('Status')}</th>
+                <th className="px-4 py-3 text-right">{t('Actions')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {invoices.map((inv) => (
+                <tr key={String(inv.id)}>
+                  <td className="px-4 py-3 font-mono">{String(inv.invoice_number)}</td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-slate-900">{String(inv.client_name)}</p>
+                    <p className="text-slate-500">{String(inv.issue_date).slice(0, 10)}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    {formatCurrencyINR(Number(inv.total_amount))} /{' '}
+                    <span className="text-emerald-700">{formatCurrencyINR(Number(inv.amount_paid))}</span>
+                  </td>
+                  <td className="px-4 py-3 font-semibold text-rose-700">
+                    {formatCurrencyINR(Number(inv.balance_due))}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge variant={inv.status === 'PAID' ? 'emerald' : 'amber'}>
+                      {String(inv.status)}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 text-right space-x-1.5">
+                    {Number(inv.balance_due) > 0 && (
+                      <button
+                        onClick={() => {
+                          setPayInv(inv);
+                          setPayForm({
+                            amount: Number(inv.balance_due),
+                            paymentMethod: 'UPI',
+                            transactionId: '',
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 text-white rounded-md"
+                      >
+                        <CreditCard className="w-3 h-3" /> {t('Pay')}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setPrintInv(inv)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-200 rounded-md hover:bg-slate-50"
+                    >
+                      <Printer className="w-3 h-3" /> {t('PDF')}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={invOpen} onClose={() => setInvOpen(false)} title={t('Create GST Invoice')} maxWidth="max-w-2xl">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await api.post('/crm/invoices', {
+              ...invForm,
+              clientId: Number(invForm.clientId),
+              dueDate: invForm.dueDate || null,
+            });
+            toast(t('Invoice created'), 'success');
+            setInvOpen(false);
+            load();
+          }}
+          className="space-y-3 text-xs"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <select
+              required
+              value={invForm.clientId}
+              onChange={(e) => setInvForm({ ...invForm, clientId: e.target.value })}
+              className="border border-slate-200 rounded-lg px-3 py-2"
+            >
+              <option value="">{t('Select Client...')}</option>
+              {clients.map((c) => (
+                <option key={String(c.id)} value={String(c.id)}>
+                  {String(c.company_name)}
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              value={invForm.invoiceNumber}
+              onChange={(e) => setInvForm({ ...invForm, invoiceNumber: e.target.value })}
+              placeholder={t('Invoice #')}
+              className="border border-slate-200 rounded-lg px-3 py-2"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="date"
+              required
+              value={invForm.issueDate}
+              onChange={(e) => setInvForm({ ...invForm, issueDate: e.target.value })}
+              className="border border-slate-200 rounded-lg px-3 py-2"
+            />
+            <input
+              type="number"
+              value={invForm.taxAmount}
+              onChange={(e) => setInvForm({ ...invForm, taxAmount: Number(e.target.value) })}
+              placeholder={t('GST Tax Amount (INR)')}
+              className="border border-slate-200 rounded-lg px-3 py-2"
+            />
+          </div>
+          <div className="space-y-2 border-t border-b border-slate-200 py-3">
+            <div className="flex justify-between">
+              <span className="font-semibold">{t('Line Items')}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setInvForm({
+                    ...invForm,
+                    items: [...invForm.items, { itemDescription: '', quantity: 1, unitPrice: 0 }],
+                  })
+                }
+                className="text-slate-900 underline font-medium"
+              >
+                {t('+ Add Item')}
+              </button>
+            </div>
+            {invForm.items.map((it, idx) => (
+              <div key={idx} className="grid grid-cols-4 gap-2">
+                <input
+                  required
+                  value={it.itemDescription}
+                  onChange={(e) => {
+                    const copy = [...invForm.items];
+                    copy[idx].itemDescription = e.target.value;
+                    setInvForm({ ...invForm, items: copy });
+                  }}
+                  placeholder={t('Description')}
+                  className="col-span-2 border border-slate-200 rounded px-2 py-1.5"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={it.quantity}
+                  onChange={(e) => {
+                    const copy = [...invForm.items];
+                    copy[idx].quantity = Number(e.target.value);
+                    setInvForm({ ...invForm, items: copy });
+                  }}
+                  className="border border-slate-200 rounded px-2 py-1.5"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={it.unitPrice}
+                  onChange={(e) => {
+                    const copy = [...invForm.items];
+                    copy[idx].unitPrice = Number(e.target.value);
+                    setInvForm({ ...invForm, items: copy });
+                  }}
+                  className="border border-slate-200 rounded px-2 py-1.5"
+                />
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setInvOpen(false)} className="px-3 py-2 border border-slate-200 rounded-lg">
+              {t('Cancel')}
+            </button>
+            <button type="submit" className="px-4 py-2 bg-slate-900 text-white rounded-lg font-medium">
+              {t('Create Invoice')}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(payInv)}
+        onClose={() => setPayInv(null)}
+        title={`${t('Record Payment')} — #${String(payInv?.invoice_number || '')}`}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!payInv) return;
+            await api.post('/crm/payments', {
+              invoiceId: Number(payInv.id),
+              clientId: Number(payInv.client_id),
+              ...payForm,
+            });
+            toast(t('Payment recorded'), 'success');
+            setPayInv(null);
+            load();
+          }}
+          className="space-y-3 text-xs"
+        >
+          <input
+            type="number"
+            step="0.01"
+            required
+            value={payForm.amount}
+            onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) })}
+            placeholder={t('Amount')}
+            className="w-full border border-slate-200 rounded-lg px-3 py-2"
+          />
+          <select
+            value={payForm.paymentMethod}
+            onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}
+            className="w-full border border-slate-200 rounded-lg px-3 py-2"
+          >
+            <option value="UPI">{t('UPI')}</option>
+            <option value="BANK_TRANSFER">{tCode('BANK_TRANSFER')}</option>
+            <option value="CASH">{tCode('CASH')}</option>
+            <option value="CARD">{tCode('CARD')}</option>
+            <option value="CHEQUE">{tCode('CHEQUE')}</option>
+          </select>
+          <input
+            value={payForm.transactionId}
+            onChange={(e) => setPayForm({ ...payForm, transactionId: e.target.value })}
+            placeholder={t('UTR / Transaction ID')}
+            className="w-full border border-slate-200 rounded-lg px-3 py-2"
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPayInv(null)} className="px-3 py-2 border border-slate-200 rounded-lg">
+              {t('Cancel')}
+            </button>
+            <button type="submit" className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium">
+              {t('Record Payment')}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
