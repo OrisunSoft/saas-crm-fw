@@ -158,7 +158,7 @@ export function ActivityTrackerPage() {
   const captureAndSendSnapshot = async () => {
     const video = screenVideoRef.current;
     if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
-    const maxW = 960;
+    const maxW = 1280;
     const scale = Math.min(1, maxW / video.videoWidth);
     const w = Math.max(1, Math.round(video.videoWidth * scale));
     const h = Math.max(1, Math.round(video.videoHeight * scale));
@@ -168,7 +168,7 @@ export function ActivityTrackerPage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, w, h);
-    const imageDataUrl = canvas.toDataURL('image/jpeg', 0.52);
+    const imageDataUrl = canvas.toDataURL('image/jpeg', 0.62);
     try {
       await api.post('/activity-tracker/screen-snapshot', {
         imageDataUrl,
@@ -182,8 +182,8 @@ export function ActivityTrackerPage() {
     }
   };
 
-  // Unified 10s Screen Share: captures full device screen (all apps/tabs) via getDisplayMedia on Desktop/Laptop,
-  // and falls back to Self Screen Snapshot on mobile browsers where getDisplayMedia is unsupported.
+  // Unified 10s Screen Share: on Desktop/Laptop opens Zoom-style "Entire Screen" picker so work outside
+  // the browser is also visible; on Mobile browsers without getDisplayMedia, falls back to Self Screen Snapshot.
   const startUnifiedScreenShare = async () => {
     if (!consent.trackingActive) {
       toast('Please click "Start Tracking" above first.', 'error');
@@ -192,7 +192,8 @@ export function ActivityTrackerPage() {
     if (canUseDisplayMedia) {
       try {
         const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: { frameRate: { ideal: 1, max: 2 } },
+          // Prefer Entire Screen so apps outside the browser are captured cleanly
+          video: { displaySurface: 'monitor', frameRate: { ideal: 1, max: 2 } } as MediaTrackConstraints,
           audio: false,
         });
         screenStreamRef.current = stream;
@@ -218,10 +219,15 @@ export function ActivityTrackerPage() {
         countdownTimerRef.current = window.setInterval(() => {
           setNextShotIn((prev) => (prev <= 1 ? 10 : prev - 1));
         }, 1000);
-        toast('Full-device screen sharing started (10s snapshots, zero storage).', 'success');
+        toast('Full-device screen sharing started (10s snapshots, works outside browser too).', 'success');
         return;
-      } catch {
-        // User cancelled full screen picker or browser blocked it -> fall back to Self Screen Snapshot
+      } catch (err) {
+        // If user explicitly cancelled the screen picker, do not silently fall back
+        const name = typeof err === 'object' && err !== null && 'name' in err ? String((err as { name?: unknown }).name) : '';
+        if (name === 'NotAllowedError' || name === 'AbortError') {
+          toast('Screen share cancelled. Choose "Entire Screen" in the popup to share apps outside the browser.', 'info');
+          return;
+        }
       }
     }
     await startSelfScreenSharing();

@@ -88,7 +88,12 @@ export function AdminActivityMonitorPage() {
   const [calls, setCalls] = useState<AdminCallLog[]>([]);
   const [liveScreens, setLiveScreens] = useState<LiveScreenItem[]>([]);
   const [autoRefreshScreens, setAutoRefreshScreens] = useState(true);
-  const [zoomedScreen, setZoomedScreen] = useState<LiveScreenItem | null>(null);
+  const [zoomedEmployeeId, setZoomedEmployeeId] = useState<number | null>(null);
+  const [zoomScale, setZoomScale] = useState<number>(1);
+  const zoomedScreen = useMemo(
+    () => (zoomedEmployeeId ? liveScreens.find((s) => s.employeeId === zoomedEmployeeId) ?? null : null),
+    [liveScreens, zoomedEmployeeId]
+  );
 
   const loadLiveScreens = async () => {
     try {
@@ -305,7 +310,10 @@ export function AdminActivityMonitorPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setZoomedScreen(sc)}
+                      onClick={() => {
+                        setZoomScale(1);
+                        setZoomedEmployeeId(sc.employeeId);
+                      }}
                       className="p-1.5 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200/70"
                       title="Expand screen"
                     >
@@ -314,7 +322,10 @@ export function AdminActivityMonitorPage() {
                   </div>
                 </div>
                 <div
-                  onClick={() => setZoomedScreen(sc)}
+                  onClick={() => {
+                    setZoomScale(1);
+                    setZoomedEmployeeId(sc.employeeId);
+                  }}
                   className="bg-slate-950 w-full flex items-center justify-center cursor-pointer overflow-hidden relative p-2 min-h-[210px]"
                 >
                   <span className="absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded bg-emerald-600/90 text-white text-[10px] font-semibold tracking-wide">
@@ -345,35 +356,52 @@ export function AdminActivityMonitorPage() {
 
       {zoomedScreen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setZoomedScreen(null)}
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setZoomedEmployeeId(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-5xl w-full overflow-hidden shadow-2xl"
+            className="bg-white rounded-2xl max-w-6xl w-full overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-semibold text-slate-900">
                   {zoomedScreen.employeeName} ({zoomedScreen.employeeCode}) · {zoomedScreen.deviceType}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Snapshot captured at {new Date(zoomedScreen.capturedAt).toLocaleTimeString()} · RAM-only (not stored)
+                  Live 10s snapshot · Updated {new Date(zoomedScreen.capturedAt).toLocaleTimeString()} · RAM-only
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setZoomedScreen(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                {[1, 1.25, 1.5, 2].map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    onClick={() => setZoomScale(z)}
+                    className={`px-2 py-1 rounded text-xs font-medium border ${
+                      zoomScale === z
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {Math.round(z * 100)}%
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setZoomedEmployeeId(null)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 ml-1"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
-            <div className="bg-black flex items-center justify-center max-h-[80vh]">
+            <div className="bg-black overflow-auto max-h-[82vh] flex items-center justify-center p-2">
               <img
                 src={zoomedScreen.imageDataUrl}
                 alt={zoomedScreen.employeeName}
-                className="max-h-[80vh] w-auto object-contain"
+                style={{ transform: `scale(${zoomScale})`, transformOrigin: 'top center' }}
+                className="max-h-[78vh] w-auto object-contain transition-transform duration-150"
               />
             </div>
           </div>
