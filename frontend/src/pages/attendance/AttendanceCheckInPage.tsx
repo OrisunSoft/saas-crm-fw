@@ -14,7 +14,7 @@ import {
   startLiveGpsTracking,
   stopLiveGpsTracking,
 } from '../../lib/liveLocation';
-import { Clock, LogIn, LogOut, MapPin, ScanFace } from 'lucide-react';
+import { Clock, LogIn, LogOut, MapPin, Monitor, ScanFace } from 'lucide-react';
 import { t, tCode } from '../../lib/i18n';
 
 function safeUuid(): string {
@@ -279,6 +279,13 @@ export function AttendanceCheckInPage() {
                   <ScanFace className="w-4 h-4" /> {t('Face Kiosk Scan')}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => navigate('/attendance/tracker')}
+                className="flex-1 min-w-[160px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900"
+              >
+                <Monitor className="w-4 h-4" /> {t('Live Screen & Call Recorder')}
+              </button>
             </div>
             {settings.live_tracking_enabled === false && (
               <p className="text-[11px] text-amber-700">
