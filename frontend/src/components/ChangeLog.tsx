@@ -20,9 +20,26 @@ const asText = (value: unknown) => {
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 };
 
+function parseRecord(val: unknown): Record<string, unknown> | null {
+  if (!val) return null;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof val === 'object' && !Array.isArray(val) ? (val as Record<string, unknown>) : null;
+}
+
 /** Shows what a change did, one line per field: old value, then new value. */
 export function Changes({ log }: { log: AuditLog }) {
-  const names = [...new Set([...Object.keys(log.old_values ?? {}), ...Object.keys(log.new_values ?? {})])];
+  const oldVals = parseRecord(log.old_values);
+  const newVals = parseRecord(log.new_values);
+  const names = [...new Set([...Object.keys(oldVals ?? {}), ...Object.keys(newVals ?? {})])];
   if (names.length === 0) return <>–</>;
   return (
     <details>
@@ -33,10 +50,10 @@ export function Changes({ log }: { log: AuditLog }) {
         {names.map((name) => (
           <li key={name}>
             <span className="text-slate-500">{tCode(name)}: </span>
-            {log.old_values && name in log.old_values && (
-              <span className="text-slate-500">{asText(log.old_values[name])} → </span>
+            {oldVals && name in oldVals && (
+              <span className="text-slate-500">{asText(oldVals[name])} → </span>
             )}
-            <span className="font-medium">{asText(log.new_values?.[name])}</span>
+            <span className="font-medium">{asText(newVals?.[name])}</span>
           </li>
         ))}
       </ul>
