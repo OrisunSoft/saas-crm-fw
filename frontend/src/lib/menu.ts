@@ -3,7 +3,7 @@ import {
   Armchair, Bell, Briefcase, Building2, CalendarCheck, CalendarClock, CalendarDays, ClipboardList,
   Clock, CreditCard, FileText, FolderKanban, FolderOpen, Globe, Handshake, HardDrive, History,
   IndianRupee, KeyRound, Layers, LayoutDashboard, Lock, Mail, MapPin, MessageCircle, Monitor, MonitorSmartphone,
-  ScanFace, Settings, Shield, Ticket, UserCheck, UserCog, Users, Video,
+  ScanFace, Settings, Shield, Ticket, Trash2, UserCheck, UserCog, Users, Video, Zap,
 } from 'lucide-react';
 import { TenantContextData } from '../context/AuthContext';
 import { t } from './i18n';
@@ -87,12 +87,14 @@ export function clientMenu({ enabledModules: modules, permissions, dataScope, em
           icon: Shield,
           permission: ['users.manage', 'roles.manage'],
         },
+        { to: '/core/automations', label: t('Automation Center'), icon: Zap, permission: ['core.manage', 'settings.manage', 'attendance.configure'] },
+        { to: '/core/recycle-bin', label: t('7-Day Recycle Bin'), icon: Trash2, permission: ['people.manage', 'crm.manage', 'core.manage'] },
         { to: '/core/change-log', label: t('Change Log'), icon: History, permission: ['audit.view'] },
         { to: '/core/notifications', label: t('Notifications'), icon: Bell },
       ],
     },
     {
-      title: t('Attendance Management'),
+      title: t('HRMS'),
       items: isEmployeeSelf
         ? [
             { ...att, to: '/attendance/check-in', label: t('Check-In'), icon: Clock, permission: ['attendance.punch'] },
@@ -130,25 +132,20 @@ export function clientMenu({ enabledModules: modules, permissions, dataScope, em
               icon: MonitorSmartphone,
               permission: ['attendance.configure', 'people.manage', 'attendance.approve'],
             },
+            {
+              to: '/employees',
+              label: t('Employee Directory'),
+              icon: Users,
+              module: ['employee', 'attendance'],
+              permission: ['employee.view', 'people.view'],
+            },
+            ...(hasPayroll && dataScope === 'ALL'
+              ? [{ to: '/payroll', label: t('Payroll'), icon: IndianRupee, permission: ['payroll.manage'] }]
+              : []),
+            ...(hasPayroll && employeeId
+              ? [{ to: '/payroll/mine', label: t('My Payslips'), icon: FileText }]
+              : []),
           ],
-    },
-    {
-      title: t('Employee Management'),
-      items: [
-        {
-          to: '/employees',
-          label: t('Employee Directory'),
-          icon: Users,
-          module: ['employee', 'attendance'],
-          permission: ['employee.view', 'people.view'],
-        },
-        ...(hasPayroll && dataScope === 'ALL'
-          ? [{ to: '/payroll', label: t('Payroll'), icon: IndianRupee, permission: ['payroll.manage'] }]
-          : []),
-        ...(hasPayroll && employeeId
-          ? [{ to: '/payroll/mine', label: t('My Payslips'), icon: FileText }]
-          : []),
-      ],
     },
     {
       title: t('CRM'),

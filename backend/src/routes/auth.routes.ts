@@ -1,7 +1,11 @@
 import { Router, Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import multer from 'multer';
 import { z } from 'zod';
-import { RowDataPacket } from 'mysql2/promise';
+import { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { execSql, queryRows, withTransaction } from '../config/db.js';
 import { env } from '../config/env.js';
 import { AuthenticatedRequest } from '../types/auth.js';
@@ -435,5 +439,172 @@ router.post('/reset-password', async (req, res) => {
 
   res.json({ ok: true });
 });
+
+const ONBOARD_DIR = path.join(env.uploadDir, 'onboarding');
+fs.mkdirSync(ONBOARD_DIR, { recursive: true });
+const onboardUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, ONBOARD_DIR),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '.bin').toLowerCase();
+      const safeExt = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'].includes(ext) ? ext : '.jpg';
+      cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+/** Public employee self-signup using Company Code; creates PENDING request for Owner Accept/Reject. */
+router.post(
+  '/employee-signup',
+  onboardUpload.fields([
+    { name: 'profilePhoto', maxCount: 1 },
+    { name: 'kycDocument', maxCount: 1 },
+  ]),
+  async (req, res) => {
+    const companyCode = String(req.body?.companyCode || '').trim();
+    const fullName = String(req.body?.fullName || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const phone = String(req.body?.phone || '').trim();
+    const password = String(req.body?.password || '');
+    const address = String(req.body?.address || '').trim();
+    const emergencyContactName = String(req.body?.emergencyContactName || '').trim();
+    const emergencyContactPhone = String(req.body?.emergencyContactPhone || '').trim();
+    const idProofType = String(req.body?.idProofType || '').trim();
+    const idProofNumber = String(req.body?.idProofNumber || '').trim();
+
+    if (!companyCode || !fullName || !email || password.length < 6) {
+      res.status(400).json({
+        error: 'Company code, full name, email, and password (min 6 chars) are required.',
+      });
+      return;
+    }
+
+    const [tenant] = await queryRows<RowDataPacket[]>(
+      `SELECT id, business_name, slug, status, max_logins
+       FROM tenants
+       WHERE LOWER(slug) = LOWER(?) OR CONCAT('PTS-', id) = UPPER(?)
+       LIMIT 1`,
+      [companyCode, companyCode]
+    );
+    if (!tenant || !['TRIAL', 'ACTIVE'].includes(String(tenant.status))) {
+      res.status(404).json({ error: 'Invalid or inactive Company Code.' });
+      return;
+    }
+    const tid = Number(tenant.id);
+
+    const [existing] = await queryRows<RowDataPacket[]>(
+      `SELECT u.id FROM users u
+       JOIN memberships m ON m.user_id = u.id
+       WHERE m.tenant_id = ? AND LOWER(u.email) = ? LIMIT 1`,
+      [tid, email]
+    );
+    if (existing) {
+      res.status(409).json({ error: 'An account with this email already exists in this company.' });
+      return;
+    }
+
+    const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
+    const photoFile = files.profilePhoto?.[0] ? `/uploads/onboarding/${files.profilePhoto[0].filename}` : null;
+    const kycFile = files.kycDocument?.[0] ? `/uploads/onboarding/${files.kycDocument[0].filename}` : null;
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const created = await withTransaction(async (conn) => {
+      const [uRes] = await conn.execute<ResultSetHeader>(
+        `INSERT INTO users (email, password_hash, full_name, phone, is_platform_admin)
+         VALUES (?, ?, ?, ?, FALSE)`,
+        [email, passwordHash, fullName, phone || null]
+      );
+      const userId = uRes.insertId;
+
+      const [empRoleRows] = await conn.execute<RowDataPacket[]>(
+        `SELECT id FROM roles WHERE tenant_id = ? AND LOWER(role_name) = 'employee' LIMIT 1`,
+        [tid]
+      );
+      let roleId = empRoleRows[0]?.id;
+      if (!roleId) {
+        const [anyRole] = await conn.execute<RowDataPacket[]>(
+          `SELECT id FROM roles WHERE tenant_id = ? ORDER BY id DESC LIMIT 1`,
+          [tid]
+        );
+        roleId = anyRole[0]?.id;
+      }
+
+      const [branchRows] = await conn.execute<RowDataPacket[]>(
+        `SELECT id FROM branches WHERE tenant_id = ? ORDER BY id ASC LIMIT 1`,
+        [tid]
+      );
+      const [shiftRows] = await conn.execute<RowDataPacket[]>(
+        `SELECT id FROM shifts WHERE tenant_id = ? ORDER BY id ASC LIMIT 1`,
+        [tid]
+      );
+
+      const empCode = `EMP-${String(userId).slice(-4).padStart(4, '0')}`;
+      const [eRes] = await conn.execute<ResultSetHeader>(
+        `INSERT INTO employees
+         (tenant_id, employee_code, full_name, email, phone, branch_id, shift_id, joining_date, employment_type, employment_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, CURDATE(), 'FULL_TIME', 'PROBATION')`,
+        [tid, empCode, fullName, email, phone || null, branchRows[0]?.id ?? null, shiftRows[0]?.id ?? null]
+      );
+      const employeeId = eRes.insertId;
+
+      await conn.execute(
+        `INSERT INTO employee_profiles
+         (tenant_id, employee_id, profile_photo, current_address, emergency_contact_name, emergency_contact_phone, id_proof_type, id_proof_number, kyc_document_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           profile_photo = COALESCE(VALUES(profile_photo), profile_photo),
+           current_address = COALESCE(VALUES(current_address), current_address),
+           emergency_contact_name = COALESCE(VALUES(emergency_contact_name), emergency_contact_name),
+           emergency_contact_phone = COALESCE(VALUES(emergency_contact_phone), emergency_contact_phone),
+           id_proof_type = COALESCE(VALUES(id_proof_type), id_proof_type),
+           id_proof_number = COALESCE(VALUES(id_proof_number), id_proof_number)`,
+        [
+          tid,
+          employeeId,
+          photoFile,
+          address || null,
+          emergencyContactName || null,
+          emergencyContactPhone || null,
+          idProofType || null,
+          idProofNumber || null,
+          kycFile,
+        ]
+      ).catch(async () => {
+        // Fallback if kyc_document_url column doesn't exist yet
+        await conn.execute(
+          `INSERT INTO employee_profiles
+           (tenant_id, employee_id, profile_photo, current_address, emergency_contact_name, emergency_contact_phone, id_proof_type, id_proof_number)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            tid,
+            employeeId,
+            photoFile,
+            address || null,
+            emergencyContactName || null,
+            emergencyContactPhone || null,
+            idProofType || null,
+            idProofNumber || null,
+          ]
+        ).catch(() => {});
+      });
+
+      const [mRes] = await conn.execute<ResultSetHeader>(
+        `INSERT INTO memberships (tenant_id, user_id, role_id, employee_id, data_scope, account_status)
+         VALUES (?, ?, ?, ?, 'SELF', 'PENDING')`,
+        [tid, userId, roleId, employeeId]
+      );
+
+      return { userId, employeeId, membershipId: mRes.insertId, empCode };
+    });
+
+    res.status(201).json({
+      ok: true,
+      message: `Signup submitted to ${tenant.business_name}. Waiting for Owner approval.`,
+      employeeCode: created.empCode,
+    });
+  }
+);
 
 export default router;

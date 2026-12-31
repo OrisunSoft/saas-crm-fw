@@ -172,10 +172,11 @@ function SalesCharts() {
   return (
     <Surface className="lg:grid lg:grid-cols-2 lg:divide-x lg:divide-y-0">
       <Panel title={t('Sales funnel: deals by stage')} to="/crm/deals">
-        {deals.length ? (
-          <FunnelChart title={t('Sales funnel: deals by stage')} stages={stages} />
-        ) : (
-          <Nothing text={t('No deals yet. Add the first one to see your funnel.')} />
+        <FunnelChart title={t('Sales funnel: deals by stage')} stages={stages} />
+        {!deals.length && (
+          <p className="mt-2 text-center text-[11px] text-slate-400">
+            {t('No deals yet — add your first deal to populate stage counts.')}
+          </p>
         )}
       </Panel>
       <div className="min-w-0 divide-y divide-slate-200">

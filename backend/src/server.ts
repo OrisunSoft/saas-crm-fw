@@ -20,6 +20,9 @@ import crmMailRoutes from './routes/crmMail.routes.js';
 import chatRoutes from './routes/chat.routes.js';
 import aiChatRoutes from './routes/aiChat.routes.js';
 import activityTrackerRoutes from './routes/activityTracker.routes.js';
+import recycleBinRoutes from './routes/recycleBin.routes.js';
+import automationsRoutes from './routes/automations.routes.js';
+import { runAllEnabledAutomations } from './utils/automationEngine.js';
 import { trackActivity } from './middleware/activity.js';
 import { serveUploads } from './utils/files.js';
 import { sendReminders } from './utils/notify.js';
@@ -69,6 +72,8 @@ app.use('/api/crm', crmRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/ai', aiChatRoutes);
 app.use('/api/activity-tracker', activityTrackerRoutes);
+app.use('/api/recycle-bin', recycleBinRoutes);
+app.use('/api/automations', automationsRoutes);
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   if ([LimitError, FaceError, PayrollError].some((type) => err instanceof type)) {
@@ -102,7 +107,10 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 const REMINDER_INTERVAL = 15 * 60 * 1000;
-const remind = () => sendReminders().catch((err) => console.error('Reminder error:', err));
+const remind = () => {
+  sendReminders().catch((err) => console.error('Reminder error:', err));
+  runAllEnabledAutomations().catch((err) => console.error('Automation error:', err));
+};
 
 const server = app.listen(env.port, env.host, () => {
   console.log(`SaaS Backend running on http://${env.host}:${env.port}`);

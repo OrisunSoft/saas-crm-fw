@@ -6,7 +6,7 @@ import { Board } from '../../components/Board';
 import { Badge, Card, Drawer, Modal, PageHeader } from '../../components/ui';
 import { LEAD_STAGES } from '../../lib/crm';
 import { formatCurrencyINR, formatInTimezone } from '../../lib/format';
-import { Kanban, List, Lock, Mail, MessageCircle, Phone, Plus, Send, UserCheck, UserPlus } from 'lucide-react';
+import { Globe, Kanban, List, Lock, Mail, MessageCircle, Phone, Plus, Send, UserCheck, UserPlus } from 'lucide-react';
 import { ExportButtons } from '../../components/ExportButtons';
 import { t, tCode } from '../../lib/i18n';
 
@@ -152,6 +152,7 @@ export function CrmLeadsPage() {
   });
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [apiDocsOpen, setApiDocsOpen] = useState(false);
   const [form, setForm] = useState({
     companyName: '',
     contactPerson: '',
@@ -267,6 +268,13 @@ export function CrmLeadsPage() {
                 <List className="w-4 h-4" />
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setApiDocsOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 bg-white text-slate-800 rounded-lg text-xs font-medium hover:bg-slate-50"
+            >
+              <Globe className="w-4 h-4" /> {t('Website Form API')}
+            </button>
             <ExportButtons
               name="crm-leads"
               rows={() =>
@@ -849,6 +857,30 @@ export function CrmLeadsPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal open={apiDocsOpen} onClose={() => setApiDocsOpen(false)} title={t('Website Form → Sales Funnel API')}>
+        <div className="space-y-3 text-xs">
+          <p className="text-slate-600">
+            {t('Connect any website contact form, landing page, or ad webhook directly to your CRM Leads funnel:')}
+          </p>
+          <div className="rounded-lg bg-slate-900 text-slate-100 p-3 font-mono text-[11px] overflow-x-auto">
+            <div>POST {(import.meta.env.VITE_API_URL ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '') : window.location.origin)}/api/crm/public/leads/{tenant?.tenantSlug || `PTS-${tenant?.tenantId}`}</div>
+          </div>
+          <p className="font-semibold text-slate-800">{t('Sample JSON Body:')}</p>
+          <pre className="rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] overflow-x-auto">{`{
+  "fullName": "Amit Verma",
+  "email": "amit@company.in",
+  "phone": "+91 9876543210",
+  "companyName": "Verma Enterprises",
+  "source": "WEBSITE_FORM",
+  "requirement": "Need CRM + HRMS for 25 staff",
+  "estimatedValue": 50000
+}`}</pre>
+          <p className="text-[11px] text-slate-500">
+            {t('Tip: Enable "Checked-In Sales Rep Lead Auto-Assignment" in Automation Center to auto-assign incoming website leads round-robin to active staff.')}
+          </p>
+        </div>
       </Modal>
     </div>
   );

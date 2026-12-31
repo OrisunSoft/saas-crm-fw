@@ -15,8 +15,83 @@ import { signedFileUrl } from '../utils/files.js';
 import { enforceStorageLimit } from '../utils/limits.js';
 import { notify } from '../utils/notify.js';
 import { toMySqlUtcDatetime } from '../utils/time.js';
+import { getTenantAutomations } from '../utils/automationEngine.js';
 
 const router = Router();
+
+/** Public Website Form -> CRM Lead Webhook (no login required, isolated by companyCode). */
+let rrCursor = 0;
+router.post('/public/leads/:companyCode', async (req, res) => {
+  const companyCode = String(req.params.companyCode || '').trim();
+  const fullName = String(req.body?.fullName || req.body?.name || '').trim();
+  const email = req.body?.email ? String(req.body.email).trim().slice(0, 255) : null;
+  const phone = req.body?.phone ? String(req.body.phone).trim().slice(0, 40) : null;
+  const companyName = req.body?.companyName ? String(req.body.companyName).trim().slice(0, 150) : null;
+  const source = String(req.body?.source || 'WEBSITE_FORM').trim().slice(0, 80);
+  const requirement = req.body?.requirement || req.body?.notes
+    ? String(req.body.requirement || req.body.notes).trim().slice(0, 2000)
+    : null;
+  const estimatedValue = Number(req.body?.estimatedValue || 0) || 0;
+
+  if (!companyCode || !fullName) {
+    res.status(400).json({ error: 'companyCode and fullName are required' });
+    return;
+  }
+
+  const [tenant] = await queryRows<RowDataPacket[]>(
+    `SELECT t.id, t.status
+     FROM tenants t
+     JOIN tenant_modules tm ON tm.tenant_id = t.id AND tm.module_code = 'crm' AND tm.is_enabled = TRUE
+     WHERE (LOWER(t.slug) = LOWER(?) OR CONCAT('PTS-', t.id) = UPPER(?))
+       AND t.status IN ('TRIAL', 'ACTIVE')
+     LIMIT 1`,
+    [companyCode, companyCode]
+  );
+  if (!tenant) {
+    res.status(404).json({ error: 'Company not found or CRM module not enabled' });
+    return;
+  }
+  const tid = Number(tenant.id);
+
+  // Round-robin assignment to checked-in sales reps if automation is enabled
+  let assignedTo: number | null = null;
+  const auto = await getTenantAutomations(tid);
+  if (auto.lead_round_robin_checked_in) {
+    const checkedInReps = await queryRows<RowDataPacket[]>(
+      `SELECT DISTINCT m.user_id
+       FROM attendance_sessions s
+       JOIN memberships m ON m.tenant_id = s.tenant_id AND m.employee_id = s.employee_id AND m.account_status = 'ACTIVE'
+       JOIN role_permissions rp ON rp.role_id = m.role_id AND rp.permission_code IN ('crm.manage', 'crm.view')
+       WHERE s.tenant_id = ? AND s.session_status = 'ACTIVE'
+       ORDER BY m.user_id ASC`,
+      [tid]
+    ).catch(() => []);
+    if (checkedInReps.length > 0) {
+      assignedTo = Number(checkedInReps[rrCursor % checkedInReps.length].user_id);
+      rrCursor = (rrCursor + 1) % 100000;
+    }
+  }
+
+  const result = await execSql(
+    `INSERT INTO crm_leads
+     (tenant_id, full_name, email, phone, company_name, source, status, estimated_value, notes, assigned_to)
+     VALUES (?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?)`,
+    [tid, fullName.slice(0, 150), email, phone, companyName, source, estimatedValue, requirement, assignedTo]
+  );
+
+  if (assignedTo) {
+    await notify(tid, [assignedTo], {
+      title: 'New Website Lead Assigned',
+      message: `${fullName}${companyName ? ` (${companyName})` : ''} submitted a request via ${source}.`,
+      type: 'INFO',
+      about: 'lead',
+      aboutId: result.insertId,
+    });
+  }
+
+  res.status(201).json({ ok: true, leadId: result.insertId, assignedTo });
+});
+
 router.use(requireAuth, requireTenant, requireModule('crm'));
 
 const ASSIGNED = {

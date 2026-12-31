@@ -42,8 +42,10 @@ const NEW_PERSON = { fullName: '', email: '', password: '', roleId: '', dataScop
 
 export function CoreUsersRolesPage() {
   const { toast } = useToast();
-  const [tab, setTab] = useState<'users' | 'roles' | 'credentials'>('users');
+  const [tab, setTab] = useState<'users' | 'pending' | 'roles' | 'credentials'>('users');
   const [memberships, setMemberships] = useState<MemberRow[]>([]);
+  const [pendingSignups, setPendingSignups] = useState<Record<string, unknown>[]>([]);
+  const [companyCode, setCompanyCode] = useState<string>('');
   const [credentials, setCredentials] = useState<Record<string, unknown>[]>([]);
   const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
   const [editingCred, setEditingCred] = useState<Record<string, unknown> | null>(null);
@@ -64,18 +66,22 @@ export function CoreUsersRolesPage() {
 
   const loadData = async () => {
     try {
-      const [mRes, rRes, pRes, planRes, cRes] = await Promise.all([
+      const [mRes, rRes, pRes, planRes, cRes, limRes, pendRes] = await Promise.all([
         api.get('/core/memberships'),
         api.get('/core/roles'),
         api.get('/core/permissions'),
         api.get('/core/plan'),
         api.get('/core/credentials').catch(() => ({ data: [] })),
+        api.get('/core/login-limits').catch(() => ({ data: null })),
+        api.get('/core/pending-signups').catch(() => ({ data: [] })),
       ]);
       setMemberships(mRes.data);
       setAllRoles(rRes.data);
       setAllPerms(pRes.data);
       setPlan(planRes.data);
       setCredentials(cRes.data || []);
+      if (limRes.data?.companyCode) setCompanyCode(limRes.data.companyCode);
+      setPendingSignups(pendRes.data || []);
     } catch {
       toast(t('Failed to load users and roles'), 'error');
     }
@@ -155,19 +161,32 @@ export function CoreUsersRolesPage() {
       />
 
       {plan && (
-        <Card className="p-4 mb-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <UsageBar label={t('Active logins')} used={plan.active_logins} max={plan.max_users} />
-          <UsageBar label={t('Manager logins')} used={plan.manager_logins} max={plan.max_managers} />
-          <UsageBar
-            label={t('File storage')}
-            used={plan.file_bytes}
-            max={plan.storage_limit_mb * 1024 * 1024}
-            format={formatBytes}
-          />
+        <Card className="p-4 mb-4 space-y-3">
+          {companyCode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-xs">
+              <span className="text-slate-600">
+                {t('Company Invite Code (for Employee Self-Signup):')}{' '}
+                <strong className="font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-900">{companyCode}</strong>
+              </span>
+              <span className="text-slate-500">
+                {t('Logins Used: {used} / {max}', { used: plan.active_logins, max: plan.max_users })}
+              </span>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <UsageBar label={t('Active logins')} used={plan.active_logins} max={plan.max_users} />
+            <UsageBar label={t('Manager logins')} used={plan.manager_logins} max={plan.max_managers} />
+            <UsageBar
+              label={t('File storage')}
+              used={plan.file_bytes}
+              max={plan.storage_limit_mb * 1024 * 1024}
+              format={formatBytes}
+            />
+          </div>
         </Card>
       )}
 
-      <div className="flex gap-1 bg-white border border-slate-200 p-1 rounded-lg w-fit mb-4">
+      <div className="flex flex-wrap gap-1 bg-white border border-slate-200 p-1 rounded-lg w-fit mb-4">
         <button
           onClick={() => setTab('users')}
           className={`px-3 py-1.5 rounded-md text-xs font-medium ${
@@ -175,6 +194,14 @@ export function CoreUsersRolesPage() {
           }`}
         >
           {t('Logins')} ({memberships.length})
+        </button>
+        <button
+          onClick={() => setTab('pending')}
+          className={`px-3 py-1.5 rounded-md text-xs font-medium ${
+            tab === 'pending' ? 'bg-slate-900 text-white' : 'text-slate-600'
+          }`}
+        >
+          {t('Pending Signups')} ({pendingSignups.length})
         </button>
         <button
           onClick={() => setTab('roles')}
@@ -194,7 +221,70 @@ export function CoreUsersRolesPage() {
         </button>
       </div>
 
-      {tab === 'users' ? (
+      {tab === 'pending' ? (
+        <Card className="p-4">
+          {pendingSignups.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">{t('No pending employee signups.')}</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {pendingSignups.map((p) => (
+                <div key={String(p.membership_id)} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-3">
+                    {p.profile_photo ? (
+                      <img src={String(p.profile_photo)} alt="" className="h-10 w-10 rounded-full object-cover border" />
+                    ) : (
+                      <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center font-semibold text-slate-600">
+                        {String(p.full_name || 'E')[0]}
+                      </div>
+                    )}
+                    <div>
+                      <p className="font-semibold text-slate-900">{String(p.full_name)} · {String(p.employee_code || '')}</p>
+                      <p className="text-slate-500">{String(p.email)} {p.phone ? `· ${String(p.phone)}` : ''}</p>
+                      {Boolean(p.id_proof_type || p.id_proof_number) && (
+                        <p className="text-[11px] text-slate-500">
+                          KYC: {String(p.id_proof_type || '')} {String(p.id_proof_number || '')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.post(`/core/pending-signups/${p.membership_id}/approve`);
+                          toast(t('Employee approved & activated'), 'success');
+                          void loadData();
+                        } catch (err) {
+                          toast(errorMessage(err, t('Could not approve')), 'error');
+                        }
+                      }}
+                      className="rounded-lg bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800"
+                    >
+                      {t('Accept')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.post(`/core/pending-signups/${p.membership_id}/reject`);
+                          toast(t('Signup rejected'), 'info');
+                          void loadData();
+                        } catch (err) {
+                          toast(errorMessage(err), 'error');
+                        }
+                      }}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
+                    >
+                      {t('Reject')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      ) : tab === 'users' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Eye, Mail, MapPin, Pencil, Phone } from 'lucide-react';
+import { Camera, CreditCard, Eye, Mail, MapPin, Pencil, Phone, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api, errorMessage } from '../lib/api';
@@ -186,7 +186,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
             </label>
           )}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="text-xl font-semibold tracking-tight">{name}</h2>
           <p className="text-white/70">
             {[emp?.designation_name ?? day?.designation_name, emp?.department_name ?? day?.department_name]
@@ -195,7 +195,66 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
           </p>
           <p className="text-xs text-white/70">{emp?.employee_code ?? day?.employee_code}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 print:hidden"
+          title={t('Print Onboarding Form & ID Card')}
+        >
+          <Printer className="h-3.5 w-3.5" />
+          {t('Print Form')}
+        </button>
       </header>
+
+      {/* Premium Debit-Card-Style Digital ID Card */}
+      <div className="px-5 pt-4">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-zinc-950 via-zinc-900 to-zinc-800 p-5 text-white shadow-lg border border-zinc-700/60">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-400">
+                {tenant?.tenantName || 'FOUNDERS WORKPLACE'}
+              </p>
+              <p className="text-xs font-semibold text-zinc-200 mt-0.5 flex items-center gap-1.5">
+                <CreditCard className="h-3.5 w-3.5 text-zinc-400" />
+                {t('OFFICIAL EMPLOYEE ID')}
+              </p>
+            </div>
+            {/* Metallic EMV-style chip */}
+            <div className="h-7 w-10 rounded-md bg-gradient-to-br from-amber-200 via-yellow-300 to-amber-500 opacity-90 shadow-inner border border-amber-100/50" />
+          </div>
+
+          <div className="mt-4 flex items-center gap-3.5">
+            <Avatar
+              name={name}
+              photo={emp?.profile_photo ?? day?.profile_photo}
+              className="h-12 w-12 text-base ring-2 ring-zinc-400/50"
+            />
+            <div className="min-w-0">
+              <p className="text-base font-semibold tracking-wide truncate">{name.toUpperCase()}</p>
+              <p className="text-[11px] text-zinc-300 truncate">
+                {[emp?.designation_name ?? day?.designation_name, emp?.department_name ?? day?.department_name]
+                  .filter(Boolean)
+                  .join(' · ') || t('Staff Member')}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-end justify-between border-t border-white/10 pt-3">
+            <div>
+              <p className="text-[9px] uppercase tracking-wider text-zinc-400">{t('Card / Emp ID')}</p>
+              <p className="font-mono text-sm font-semibold tracking-widest text-zinc-100">
+                {inGroups(String(emp?.employee_code ?? day?.employee_code ?? 'PTS-0001'))}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[9px] uppercase tracking-wider text-zinc-400">{t('Status')}</p>
+              <p className="text-xs font-semibold text-emerald-400">
+                {emp?.employment_status || 'ACTIVE'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {day && status && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-slate-50 px-5 py-3">

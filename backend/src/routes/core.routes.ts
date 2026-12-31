@@ -13,6 +13,7 @@ import { notify } from '../utils/notify.js';
 import { setPassword } from '../utils/password.js';
 import { changedFields, recordAudit } from '../utils/audit.js';
 import { FILE_BYTES_SQL, IS_MANAGER, LOGIN_COUNTS_SQL, withLoginLimits } from '../utils/limits.js';
+import { signedFileUrl } from '../utils/files.js';
 import { ensureUserTenantIsolation } from '../utils/tenantUsers.js';
 import { pushAccess } from '../utils/live.js';
 import { setOwnRole } from '../utils/tenants.js';
@@ -1177,6 +1178,128 @@ router.post(
     }
 
     res.status(201).json({ id: result.insertId });
+  }
+);
+
+// ===================== LOGIN LIMITS & PENDING EMPLOYEE SIGNUPS =====================
+router.get('/login-limits', async (req: AuthenticatedRequest, res: Response) => {
+  const tid = req.tenant!.tenantId;
+  const [tenantRow] = await queryRows<RowDataPacket[]>(
+    `SELECT t.slug, t.max_logins, t.max_manager_logins, t.max_employees, t.max_kiosks,
+            COALESCE(c.active_logins, 0) AS active_logins,
+            COALESCE(c.manager_logins, 0) AS manager_logins,
+            (SELECT COUNT(*) FROM employees e WHERE e.tenant_id = t.id AND e.employment_status NOT IN ('RESIGNED', 'TERMINATED')) AS active_employees
+     FROM tenants t
+     LEFT JOIN (${LOGIN_COUNTS_SQL}) c ON c.tenant_id = t.id
+     WHERE t.id = ? LIMIT 1`,
+    [tid]
+  );
+  res.json({
+    companyCode: tenantRow?.slug || `PTS-${tid}`,
+    maxLogins: tenantRow?.max_logins ?? null,
+    activeLogins: Number(tenantRow?.active_logins || 0),
+    maxManagers: tenantRow?.max_manager_logins ?? null,
+    activeManagers: Number(tenantRow?.manager_logins || 0),
+    maxEmployees: tenantRow?.max_employees ?? null,
+    activeEmployees: Number(tenantRow?.active_employees || 0),
+  });
+});
+
+router.get(
+  '/pending-signups',
+  requirePermission('core.manage', 'people.manage'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const tid = req.tenant!.tenantId;
+    const rows = await queryRows<RowDataPacket[]>(
+      `SELECT m.id AS membership_id, m.user_id, m.employee_id, m.account_status, m.created_at,
+              u.full_name, u.email, u.phone,
+              e.employee_code, e.joining_date,
+              p.profile_photo, p.current_address, p.emergency_contact_name, p.emergency_contact_phone,
+              p.id_proof_type, p.id_proof_number
+       FROM memberships m
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN employees e ON e.id = m.employee_id
+       LEFT JOIN employee_profiles p ON p.employee_id = e.id
+       WHERE m.tenant_id = ? AND m.account_status = 'PENDING'
+       ORDER BY m.id DESC`,
+      [tid]
+    );
+    res.json(
+      rows.map((r) => ({
+        ...r,
+        profile_photo: signedFileUrl(r.profile_photo),
+      }))
+    );
+  }
+);
+
+router.post(
+  '/pending-signups/:membershipId/approve',
+  requirePermission('core.manage', 'people.manage'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const tid = req.tenant!.tenantId;
+    const membershipId = Number(req.params.membershipId);
+    const [mem] = await queryRows<RowDataPacket[]>(
+      `SELECT id, user_id, employee_id, role_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status = 'PENDING' LIMIT 1`,
+      [tid, membershipId]
+    );
+    if (!mem) {
+      res.status(404).json({ error: 'Pending signup not found' });
+      return;
+    }
+
+    await withTransaction((conn) =>
+      withLoginLimits(conn, tid, async () => {
+        await conn.execute(`UPDATE memberships SET account_status = 'ACTIVE' WHERE tenant_id = ? AND id = ?`, [
+          tid,
+          membershipId,
+        ]);
+        if (mem.employee_id) {
+          await conn.execute(
+            `UPDATE employees SET employment_status = 'ACTIVE' WHERE tenant_id = ? AND id = ?`,
+            [tid, mem.employee_id]
+          );
+        }
+      })
+    );
+
+    await notify(tid, [Number(mem.user_id)], {
+      title: 'Account Approved',
+      message: 'Your employee account has been approved by your company Admin. You can now sign in.',
+      type: 'SUCCESS',
+      about: 'login',
+      aboutId: membershipId,
+    });
+
+    res.json({ ok: true });
+  }
+);
+
+router.post(
+  '/pending-signups/:membershipId/reject',
+  requirePermission('core.manage', 'people.manage'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const tid = req.tenant!.tenantId;
+    const membershipId = Number(req.params.membershipId);
+    const [mem] = await queryRows<RowDataPacket[]>(
+      `SELECT id, employee_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status = 'PENDING' LIMIT 1`,
+      [tid, membershipId]
+    );
+    if (!mem) {
+      res.status(404).json({ error: 'Pending signup not found' });
+      return;
+    }
+    await execSql(`UPDATE memberships SET account_status = 'REJECTED' WHERE tenant_id = ? AND id = ?`, [
+      tid,
+      membershipId,
+    ]);
+    if (mem.employee_id) {
+      await execSql(`UPDATE employees SET employment_status = 'TERMINATED' WHERE tenant_id = ? AND id = ?`, [
+        tid,
+        mem.employee_id,
+      ]);
+    }
+    res.json({ ok: true });
   }
 );
 

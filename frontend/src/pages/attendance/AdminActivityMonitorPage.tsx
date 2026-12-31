@@ -27,14 +27,36 @@ function LiveVideo({
   style?: React.CSSProperties;
 }) {
   const ref = useRef<HTMLVideoElement | null>(null);
+  const [needsTap, setNeedsTap] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (el) {
       el.srcObject = stream;
-      void el.play().catch(() => {});
+      el.muted = true;
+      el.play()
+        .then(() => setNeedsTap(false))
+        .catch(() => setNeedsTap(true));
     }
   }, [stream]);
-  return <video ref={ref} autoPlay playsInline muted className={className} style={style} />;
+  return (
+    <div className="relative w-full h-full flex items-center justify-center">
+      <video ref={ref} autoPlay playsInline muted className={className} style={style} />
+      {needsTap && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (ref.current) {
+              void ref.current.play().then(() => setNeedsTap(false)).catch(() => {});
+            }
+          }}
+          className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-semibold"
+        >
+          Tap to Play Live Screen
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function AdminActivityMonitorPage() {

@@ -43,9 +43,26 @@ const photosSchema = z
   .min(2)
   .max(5);
 
-/** Registered faces of everyone `who` allows, for matching. They never leave the server. */
+const FACE_CACHE_TTL_MS = 60_000;
+const faceCache = new Map<string, { loadedAt: number; faces: KnownFace[] }>();
+
+export function invalidateFaceCache(tenantId?: number) {
+  if (!tenantId) {
+    faceCache.clear();
+    return;
+  }
+  for (const key of faceCache.keys()) {
+    if (key.startsWith(`${tenantId}:`)) faceCache.delete(key);
+  }
+}
+
+/** Registered faces of everyone `who` allows, for matching. Cached per tenant for fast kiosk detection. */
 async function loadFaces(who: string, params: unknown[]): Promise<KnownFace[]> {
-  // shortcut: reads and decrypts every face per check-in, cache them per client above ~2,000 staff
+  const cacheKey = `${params[0]}:${who}:${JSON.stringify(params.slice(1))}`;
+  const cached = faceCache.get(cacheKey);
+  if (cached && Date.now() - cached.loadedAt < FACE_CACHE_TTL_MS) {
+    return cached.faces;
+  }
   const rows = await queryRows<RowDataPacket[]>(
     `SELECT f.employee_id, f.face_template
      FROM face_profiles f
@@ -54,10 +71,12 @@ async function loadFaces(who: string, params: unknown[]): Promise<KnownFace[]> {
      WHERE f.model_version = ? AND ${STILL_WORKS} AND COALESCE(a.allow_face, TRUE) AND ${who}`,
     [FACE_MODEL, ...params]
   );
-  return rows.map((row) => ({
+  const faces = rows.map((row) => ({
     employeeId: row.employee_id,
     template: bytesToTemplate(decryptValue(row.face_template)),
   }));
+  faceCache.set(cacheKey, { loadedAt: Date.now(), faces });
+  return faces;
 }
 
 const facesInScope = (tenant: TenantContext) => {

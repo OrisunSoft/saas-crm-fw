@@ -93,6 +93,8 @@ const PAGES: PageRoute[] = [
   { path: 'core/organization', Page: page(() => import('./pages/CoreOrganizationPage'), 'CoreOrganizationPage') },
   { path: 'core/business', Page: page(() => import('./pages/BusinessSettingsPage'), 'BusinessSettingsPage') },
   { path: 'core/users-roles', Page: page(() => import('./pages/CoreUsersRolesPage'), 'CoreUsersRolesPage') },
+  { path: 'core/automations', Page: page(() => import('./pages/core/AutomationCenterPage'), 'AutomationCenterPage') },
+  { path: 'core/recycle-bin', Page: page(() => import('./pages/core/RecycleBinPage'), 'RecycleBinPage') },
   { path: 'core/change-log', Page: page(() => import('./pages/ChangeLogPage'), 'ChangeLogPage') },
   { path: 'core/notifications', Page: page(() => import('./pages/NotificationsPage'), 'NotificationsPage') },
 
