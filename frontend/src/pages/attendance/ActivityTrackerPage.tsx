@@ -114,10 +114,23 @@ export function ActivityTrackerPage() {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: 'monitor', frameRate: { ideal: 15, max: 30 } } as MediaTrackConstraints,
-        audio: false,
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { displaySurface: 'monitor', frameRate: { ideal: 15, max: 30 } } as MediaTrackConstraints,
+          audio: false,
+        });
+      } catch (firstErr) {
+        const firstName =
+          typeof firstErr === 'object' && firstErr !== null && 'name' in firstErr
+            ? String((firstErr as { name?: unknown }).name)
+            : '';
+        if (firstName === 'NotAllowedError' || firstName === 'AbortError') {
+          throw firstErr;
+        }
+        // Fallback to minimal universal constraints if displaySurface/frameRate is unsupported
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      }
       screenStreamRef.current = stream;
       const track = stream.getVideoTracks()[0];
       if (track) {
@@ -140,10 +153,17 @@ export function ActivityTrackerPage() {
         typeof err === 'object' && err !== null && 'name' in err
           ? String((err as { name?: unknown }).name)
           : '';
+      const msg =
+        typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message?: unknown }).message)
+          : '';
       if (name === 'NotAllowedError' || name === 'AbortError') {
         toast('Screen share cancelled. Choose "Entire Screen" in the popup to share all work apps.', 'info');
       } else {
-        toast(`Screen share error: ${errorMessage(err)}`, 'error');
+        toast(
+          `This browser view blocked screen capture (${name || msg || 'unsupported'}). Open this URL in Google Chrome or Edge to share your full laptop screen.`,
+          'error'
+        );
       }
     }
   };
