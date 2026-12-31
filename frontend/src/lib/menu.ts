@@ -97,7 +97,7 @@ export function clientMenu({ enabledModules: modules, permissions, dataScope, em
         ? [
             { ...att, to: '/attendance/check-in', label: t('Check-In'), icon: Clock, permission: ['attendance.punch'] },
             { ...att, to: '/attendance/overview', label: t('My Calendar & Attendance'), icon: CalendarCheck, permission: ['attendance.view'] },
-            { ...att, to: '/attendance/tracker', label: t('Live Screen & Calls'), icon: Monitor, permission: ['attendance.punch', 'attendance.view'] },
+            { ...att, to: '/attendance/tracker', label: t('Live Screen Share'), icon: Monitor, permission: ['attendance.punch', 'attendance.view'] },
             { ...att, to: '/attendance/leaves', label: t('Apply Leave'), icon: CalendarDays, permission: ['leave.apply'] },
             { ...att, to: '/kiosk', label: t('Kiosk Screen'), icon: MonitorSmartphone, permission: ['attendance.kiosk'] },
           ]
@@ -126,7 +126,7 @@ export function clientMenu({ enabledModules: modules, permissions, dataScope, em
             {
               ...att,
               to: '/attendance/activity-monitor',
-              label: t('App, Call & Screen Monitor'),
+              label: t('Live Screen Monitor'),
               icon: MonitorSmartphone,
               permission: ['attendance.configure', 'people.manage', 'attendance.approve'],
             },
