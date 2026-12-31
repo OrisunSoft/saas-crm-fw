@@ -81,6 +81,13 @@ export function ActivityTrackerPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (screenSharing && screenVideoRef.current && screenStreamRef.current) {
+      screenVideoRef.current.srcObject = screenStreamRef.current;
+      void screenVideoRef.current.play().catch(() => {});
+    }
+  }, [screenSharing]);
+
   const handleToggleTracking = async (start: boolean) => {
     if (start && !consentChecked) {
       toast('Please read the instructions and tick the consent checkbox first.', 'error');

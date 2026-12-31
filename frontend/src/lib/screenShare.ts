@@ -34,6 +34,7 @@ export function startSharerSignaling(
 
   let closed = false;
   const peers = new Map<string, RTCPeerConnection>();
+  const pendingIce = new Map<string, RTCIceCandidateInit[]>();
   let ws: WebSocket | null = null;
   let reconnectTimer: number | null = null;
 
@@ -51,6 +52,7 @@ export function startSharerSignaling(
         if (msg.type === 'watch' && msg.viewerId) {
           const viewerId = String(msg.viewerId);
           peers.get(viewerId)?.close();
+          pendingIce.set(viewerId, []);
           const pc = new RTCPeerConnection(ICE_CONFIG);
           peers.set(viewerId, pc);
 
@@ -70,11 +72,26 @@ export function startSharerSignaling(
             ws.send(JSON.stringify({ type: 'offer', viewerId, sdp: offer }));
           }
         } else if (msg.type === 'answer' && msg.viewerId && msg.sdp) {
-          const pc = peers.get(String(msg.viewerId));
-          if (pc) await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          const viewerId = String(msg.viewerId);
+          const pc = peers.get(viewerId);
+          if (pc) {
+            await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+            const queued = pendingIce.get(viewerId) || [];
+            pendingIce.set(viewerId, []);
+            for (const c of queued) {
+              await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+            }
+          }
         } else if (msg.type === 'viewer-ice' && msg.viewerId && msg.candidate) {
-          const pc = peers.get(String(msg.viewerId));
-          if (pc) await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+          const viewerId = String(msg.viewerId);
+          const pc = peers.get(viewerId);
+          if (pc && pc.remoteDescription) {
+            await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+          } else {
+            const q = pendingIce.get(viewerId) || [];
+            q.push(msg.candidate);
+            pendingIce.set(viewerId, q);
+          }
         }
       } catch {
         // ignore malformed signaling
@@ -109,6 +126,7 @@ export function startViewerSignaling(
 
   let closed = false;
   const peers = new Map<number, RTCPeerConnection>();
+  const pendingIce = new Map<number, RTCIceCandidateInit[]>();
   const streams = new Map<number, MediaStream>();
   let metas: LiveSharerMeta[] = [];
   let ws: WebSocket | null = null;
@@ -125,6 +143,7 @@ export function startViewerSignaling(
 
   const ensurePeer = (employeeId: number) => {
     if (peers.has(employeeId)) return;
+    pendingIce.set(employeeId, []);
     const pc = new RTCPeerConnection(ICE_CONFIG);
     peers.set(employeeId, pc);
 
@@ -152,6 +171,7 @@ export function startViewerSignaling(
       if (!activeIds.has(eid)) {
         pc.close();
         peers.delete(eid);
+        pendingIce.delete(eid);
         streams.delete(eid);
       }
     }
@@ -182,14 +202,26 @@ export function startViewerSignaling(
             pc = peers.get(eid)!;
           }
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          const queued = pendingIce.get(eid) || [];
+          pendingIce.set(eid, []);
+          for (const c of queued) {
+            await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+          }
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           if (ws?.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'answer', employeeId: eid, sdp: answer }));
           }
         } else if (msg.type === 'sharer-ice' && msg.employeeId && msg.candidate) {
-          const pc = peers.get(Number(msg.employeeId));
-          if (pc) await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+          const eid = Number(msg.employeeId);
+          const pc = peers.get(eid);
+          if (pc && pc.remoteDescription) {
+            await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+          } else {
+            const q = pendingIce.get(eid) || [];
+            q.push(msg.candidate);
+            pendingIce.set(eid, q);
+          }
         }
       } catch {
         // ignore malformed signaling
