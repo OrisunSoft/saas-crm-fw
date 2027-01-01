@@ -74,9 +74,19 @@ router.post('/public/leads/:companyCode', async (req, res) => {
 
   const result = await execSql(
     `INSERT INTO crm_leads
-     (tenant_id, full_name, email, phone, company_name, source, status, estimated_value, notes, assigned_to)
+     (tenant_id, company_name, contact_person, email, phone, source, status, estimated_value, notes, assigned_to)
      VALUES (?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?)`,
-    [tid, fullName.slice(0, 150), email, phone, companyName, source, estimatedValue, requirement, assignedTo]
+    [
+      tid,
+      (companyName || fullName).slice(0, 150),
+      fullName.slice(0, 150),
+      email,
+      phone,
+      source,
+      estimatedValue,
+      requirement,
+      assignedTo,
+    ]
   );
 
   if (assignedTo) {

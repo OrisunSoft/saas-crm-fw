@@ -39,7 +39,7 @@ const TABLE_MAP: Record<
   string,
   { table: string; titleCol: string; idCol?: string }
 > = {
-  lead: { table: 'crm_leads', titleCol: 'full_name' },
+  lead: { table: 'crm_leads', titleCol: 'company_name' },
   deal: { table: 'crm_deals', titleCol: 'deal_title' },
   proposal: { table: 'crm_proposals', titleCol: 'proposal_title' },
   invoice: { table: 'crm_invoices', titleCol: 'invoice_number' },

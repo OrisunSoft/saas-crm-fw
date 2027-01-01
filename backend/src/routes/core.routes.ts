@@ -1185,7 +1185,7 @@ router.post(
 router.get('/login-limits', async (req: AuthenticatedRequest, res: Response) => {
   const tid = req.tenant!.tenantId;
   const [tenantRow] = await queryRows<RowDataPacket[]>(
-    `SELECT t.slug, t.max_logins, t.max_manager_logins, t.max_employees, t.max_kiosks,
+    `SELECT t.slug, t.max_users, t.max_managers, t.max_employees, t.max_kiosks,
             COALESCE(c.active_logins, 0) AS active_logins,
             COALESCE(c.manager_logins, 0) AS manager_logins,
             (SELECT COUNT(*) FROM employees e WHERE e.tenant_id = t.id AND e.employment_status NOT IN ('RESIGNED', 'TERMINATED')) AS active_employees
@@ -1196,9 +1196,9 @@ router.get('/login-limits', async (req: AuthenticatedRequest, res: Response) => 
   );
   res.json({
     companyCode: tenantRow?.slug || `PTS-${tid}`,
-    maxLogins: tenantRow?.max_logins ?? null,
+    maxLogins: tenantRow?.max_users ?? null,
     activeLogins: Number(tenantRow?.active_logins || 0),
-    maxManagers: tenantRow?.max_manager_logins ?? null,
+    maxManagers: tenantRow?.max_managers ?? null,
     activeManagers: Number(tenantRow?.manager_logins || 0),
     maxEmployees: tenantRow?.max_employees ?? null,
     activeEmployees: Number(tenantRow?.active_employees || 0),

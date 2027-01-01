@@ -481,7 +481,7 @@ router.post(
     }
 
     const [tenant] = await queryRows<RowDataPacket[]>(
-      `SELECT id, business_name, slug, status, max_logins
+      `SELECT id, business_name, slug, status, max_users
        FROM tenants
        WHERE LOWER(slug) = LOWER(?) OR CONCAT('PTS-', id) = UPPER(?)
        LIMIT 1`,
