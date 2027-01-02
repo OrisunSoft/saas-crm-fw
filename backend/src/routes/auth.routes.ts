@@ -543,9 +543,9 @@ router.post(
       const empCode = `EMP-${String(userId).slice(-4).padStart(4, '0')}`;
       const [eRes] = await conn.execute<ResultSetHeader>(
         `INSERT INTO employees
-         (tenant_id, employee_code, full_name, email, phone, branch_id, shift_id, joining_date, employment_type, employment_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, CURDATE(), 'FULL_TIME', 'PROBATION')`,
-        [tid, empCode, fullName, email, phone || null, branchRows[0]?.id ?? null, shiftRows[0]?.id ?? null]
+         (tenant_id, user_id, employee_code, full_name, email, phone, branch_id, shift_id, joining_date, employment_type, employment_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'FULL_TIME', 'PROBATION')`,
+        [tid, userId, empCode, fullName, email, phone || null, branchRows[0]?.id ?? null, shiftRows[0]?.id ?? null]
       );
       const employeeId = eRes.insertId;
 
@@ -591,9 +591,9 @@ router.post(
       });
 
       await conn.execute<ResultSetHeader>(
-        `INSERT INTO memberships (tenant_id, user_id, role_id, employee_id, data_scope, account_status)
-         VALUES (?, ?, ?, ?, 'SELF', 'PENDING')`,
-        [tid, userId, roleId, employeeId]
+        `INSERT INTO memberships (tenant_id, user_id, role_id, data_scope, account_status)
+         VALUES (?, ?, ?, 'SELF', 'PENDING')`,
+        [tid, userId, roleId]
       );
 
       return { userId, employeeId, membershipId: userId, empCode };

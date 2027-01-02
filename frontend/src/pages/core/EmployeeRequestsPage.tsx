@@ -88,14 +88,14 @@ export function EmployeeRequestsPage() {
       />
 
       {companyCode && (
-        <Card className="p-4 flex flex-wrap items-center justify-between gap-3 bg-slate-900 text-white">
+        <div className="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 bg-slate-900 text-white shadow-sm">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
               <UserCheck className="h-5 w-5" />
             </div>
             <div>
               <p className="text-xs text-slate-300">{t('Share this Company Invite Code with employees to sign up:')}</p>
-              <p className="font-mono text-base font-bold tracking-wide">{companyCode}</p>
+              <p className="font-mono text-base font-bold tracking-wide text-white">{companyCode}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +127,7 @@ export function EmployeeRequestsPage() {
               {t('Share on WhatsApp')}
             </a>
           </div>
-        </Card>
+        </div>
       )}
 
       {loading ? (

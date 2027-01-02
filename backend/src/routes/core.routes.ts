@@ -1225,7 +1225,7 @@ router.get(
     await ensurePendingProfileCols();
     const tid = req.tenant!.tenantId;
     const rows = await queryRows<RowDataPacket[]>(
-      `SELECT m.user_id AS membership_id, m.user_id, m.employee_id, m.account_status,
+      `SELECT m.user_id AS membership_id, m.user_id, e.id AS employee_id, m.account_status,
               u.created_at,
               u.full_name, u.email, u.phone,
               e.employee_code, e.joining_date,
@@ -1233,7 +1233,7 @@ router.get(
               p.id_proof_type, p.id_proof_number
        FROM memberships m
        JOIN users u ON u.id = m.user_id
-       LEFT JOIN employees e ON e.id = m.employee_id
+       LEFT JOIN employees e ON e.tenant_id = m.tenant_id AND e.user_id = m.user_id
        LEFT JOIN employee_profiles p ON p.employee_id = e.id
        WHERE m.tenant_id = ? AND m.account_status IN ('PENDING', 'HOLD')
        ORDER BY u.id DESC`,
@@ -1256,7 +1256,11 @@ router.post(
     const tid = req.tenant!.tenantId;
     const membershipId = Number(req.params.membershipId);
     const [mem] = await queryRows<RowDataPacket[]>(
-      `SELECT user_id, employee_id, role_id FROM memberships WHERE tenant_id = ? AND user_id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
+      `SELECT m.user_id, e.id AS employee_id, m.role_id
+       FROM memberships m
+       LEFT JOIN employees e ON e.tenant_id = m.tenant_id AND e.user_id = m.user_id
+       WHERE m.tenant_id = ? AND m.user_id = ? AND m.account_status IN ('PENDING', 'HOLD')
+       LIMIT 1`,
       [tid, membershipId]
     );
     if (!mem) {
@@ -1322,7 +1326,11 @@ router.post(
     const tid = req.tenant!.tenantId;
     const membershipId = Number(req.params.membershipId);
     const [mem] = await queryRows<RowDataPacket[]>(
-      `SELECT user_id, employee_id FROM memberships WHERE tenant_id = ? AND user_id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
+      `SELECT m.user_id, e.id AS employee_id
+       FROM memberships m
+       LEFT JOIN employees e ON e.tenant_id = m.tenant_id AND e.user_id = m.user_id
+       WHERE m.tenant_id = ? AND m.user_id = ? AND m.account_status IN ('PENDING', 'HOLD')
+       LIMIT 1`,
       [tid, membershipId]
     );
     if (!mem) {
