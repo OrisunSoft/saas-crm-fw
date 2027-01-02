@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../../lib/api';
 import {
   ArrowRight,
   Check,
@@ -159,6 +160,15 @@ export function Website3D() {
   const [billingYearly, setBillingYearly] = useState(true);
   const [teamSize, setTeamSize] = useState(50);
   const [contactSent, setContactSent] = useState(false);
+  const [contactBusy, setContactBusy] = useState(false);
+  const [contactError, setContactError] = useState('');
+  const [contactForm, setContactForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    companyName: '',
+    requirement: '',
+  });
 
   const activePage: SitePageSpec | null = slug
     ? SITE_PAGES.find((p) => p.slug === slug) ?? SITE_PAGES[0]
@@ -457,34 +467,76 @@ export function Website3D() {
                   </div>
                 </div>
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    setContactSent(true);
+                    setContactBusy(true);
+                    setContactError('');
+                    try {
+                      await api.post('/crm/public/leads/pawar-technology-services', {
+                        ...contactForm,
+                        source: 'FOUNDERS_WORKPLACE_WEBSITE',
+                        estimatedValue: 25000,
+                        createDeal: true,
+                      });
+                      setContactSent(true);
+                      setContactForm({ fullName: '', email: '', phone: '', companyName: '', requirement: '' });
+                    } catch {
+                      setContactError('Could not submit right now. Please try again.');
+                    } finally {
+                      setContactBusy(false);
+                    }
                   }}
                   className="space-y-3 text-xs"
                 >
                   <input
                     required
+                    value={contactForm.fullName}
+                    onChange={(e) => setContactForm({ ...contactForm, fullName: e.target.value })}
                     placeholder="Your Full Name"
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-white placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
                   />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input
+                      type="email"
+                      required
+                      value={contactForm.email}
+                      onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                      placeholder="Work Email"
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-white placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+                    />
+                    <input
+                      type="tel"
+                      value={contactForm.phone}
+                      onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
+                      placeholder="Phone / WhatsApp"
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-white placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+                    />
+                  </div>
                   <input
-                    type="email"
-                    required
-                    placeholder="Work Email"
+                    value={contactForm.companyName}
+                    onChange={(e) => setContactForm({ ...contactForm, companyName: e.target.value })}
+                    placeholder="Company / Organization Name"
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-white placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
                   />
                   <textarea
                     required
                     rows={3}
+                    value={contactForm.requirement}
+                    onChange={(e) => setContactForm({ ...contactForm, requirement: e.target.value })}
                     placeholder="Tell us about your team size & required modules..."
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-white placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
                   />
+                  {contactError && <p className="text-rose-400">{contactError}</p>}
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-white py-2.5 font-bold text-neutral-950 hover:bg-zinc-200"
+                    disabled={contactBusy}
+                    className="w-full rounded-xl bg-white py-2.5 font-bold text-neutral-950 hover:bg-zinc-200 disabled:opacity-60"
                   >
-                    {contactSent ? 'Inquiry Received — We Will Call You Soon!' : 'Request Callback'}
+                    {contactBusy
+                      ? 'Sending to CRM Pipeline...'
+                      : contactSent
+                        ? 'Inquiry Added to Pawar Tech CRM Pipeline!'
+                        : 'Request Callback'}
                   </button>
                 </form>
               </div>
