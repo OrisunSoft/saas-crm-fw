@@ -590,13 +590,13 @@ router.post(
         ).catch(() => {});
       });
 
-      const [mRes] = await conn.execute<ResultSetHeader>(
+      await conn.execute<ResultSetHeader>(
         `INSERT INTO memberships (tenant_id, user_id, role_id, employee_id, data_scope, account_status)
          VALUES (?, ?, ?, ?, 'SELF', 'PENDING')`,
         [tid, userId, roleId, employeeId]
       );
 
-      return { userId, employeeId, membershipId: mRes.insertId, empCode };
+      return { userId, employeeId, membershipId: userId, empCode };
     });
 
     res.status(201).json({

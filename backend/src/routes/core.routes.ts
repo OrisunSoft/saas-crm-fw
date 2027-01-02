@@ -1225,7 +1225,8 @@ router.get(
     await ensurePendingProfileCols();
     const tid = req.tenant!.tenantId;
     const rows = await queryRows<RowDataPacket[]>(
-      `SELECT m.id AS membership_id, m.user_id, m.employee_id, m.account_status, m.created_at,
+      `SELECT m.user_id AS membership_id, m.user_id, m.employee_id, m.account_status,
+              u.created_at,
               u.full_name, u.email, u.phone,
               e.employee_code, e.joining_date,
               p.profile_photo, p.current_address, p.emergency_contact_name, p.emergency_contact_phone,
@@ -1235,7 +1236,7 @@ router.get(
        LEFT JOIN employees e ON e.id = m.employee_id
        LEFT JOIN employee_profiles p ON p.employee_id = e.id
        WHERE m.tenant_id = ? AND m.account_status IN ('PENDING', 'HOLD')
-       ORDER BY m.id DESC`,
+       ORDER BY u.id DESC`,
       [tid]
     );
     res.json(
@@ -1255,7 +1256,7 @@ router.post(
     const tid = req.tenant!.tenantId;
     const membershipId = Number(req.params.membershipId);
     const [mem] = await queryRows<RowDataPacket[]>(
-      `SELECT id, user_id, employee_id, role_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
+      `SELECT user_id, employee_id, role_id FROM memberships WHERE tenant_id = ? AND user_id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
       [tid, membershipId]
     );
     if (!mem) {
@@ -1265,7 +1266,7 @@ router.post(
 
     await withTransaction((conn) =>
       withLoginLimits(conn, tid, async () => {
-        await conn.execute(`UPDATE memberships SET account_status = 'ACTIVE' WHERE tenant_id = ? AND id = ?`, [
+        await conn.execute(`UPDATE memberships SET account_status = 'ACTIVE' WHERE tenant_id = ? AND user_id = ?`, [
           tid,
           membershipId,
         ]);
@@ -1298,14 +1299,14 @@ router.post(
     const tid = req.tenant!.tenantId;
     const membershipId = Number(req.params.membershipId);
     const [mem] = await queryRows<RowDataPacket[]>(
-      `SELECT id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
+      `SELECT user_id FROM memberships WHERE tenant_id = ? AND user_id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
       [tid, membershipId]
     );
     if (!mem) {
       res.status(404).json({ error: 'Pending signup not found' });
       return;
     }
-    await execSql(`UPDATE memberships SET account_status = 'HOLD' WHERE tenant_id = ? AND id = ?`, [
+    await execSql(`UPDATE memberships SET account_status = 'HOLD' WHERE tenant_id = ? AND user_id = ?`, [
       tid,
       membershipId,
     ]);
@@ -1321,14 +1322,14 @@ router.post(
     const tid = req.tenant!.tenantId;
     const membershipId = Number(req.params.membershipId);
     const [mem] = await queryRows<RowDataPacket[]>(
-      `SELECT id, employee_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
+      `SELECT user_id, employee_id FROM memberships WHERE tenant_id = ? AND user_id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
       [tid, membershipId]
     );
     if (!mem) {
       res.status(404).json({ error: 'Pending signup not found' });
       return;
     }
-    await execSql(`UPDATE memberships SET account_status = 'REJECTED' WHERE tenant_id = ? AND id = ?`, [
+    await execSql(`UPDATE memberships SET account_status = 'REJECTED' WHERE tenant_id = ? AND user_id = ?`, [
       tid,
       membershipId,
     ]);
