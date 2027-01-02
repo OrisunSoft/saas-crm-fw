@@ -41,7 +41,7 @@ function ReelSection({
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const obs = new IntersectionObserver(
       ([entry]) => {
-        setVisible(entry.isIntersecting);
+        if (entry.isIntersecting) setVisible(true);
       },
       { threshold: 0.08, rootMargin: '0px 0px -40px 0px' }
     );
@@ -749,8 +749,9 @@ export function Website3D() {
           </section>
 
           {/* LIGHT SILVER-WHITE CONTRAST SECTION: SCROLL-DRIVEN 3D ARCHITECTURAL STORYLINE (NO UNIFORM CARDS) */}
-          <section className="fw-3d-grid-light relative overflow-x-hidden bg-gradient-to-b from-zinc-100 via-white to-zinc-100 px-4 py-16 text-neutral-950 sm:px-6 lg:py-24">
-            <div className="mx-auto max-w-6xl">
+          <section className="relative overflow-x-hidden bg-gradient-to-b from-zinc-100 via-white to-zinc-100 px-4 py-16 text-neutral-950 sm:px-6 lg:py-24">
+            <div className="fw-3d-grid-light pointer-events-none absolute inset-0" />
+            <div className="relative mx-auto max-w-6xl">
               <ReelSection className="text-center">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-600 shadow-sm">
                   <TrendingUp className="h-3 w-3" /> Scroll-Driven 3D Architecture
