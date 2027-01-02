@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { EmployeeCard } from './EmployeeCard';
+import { Avatar, EmployeeCard } from './EmployeeCard';
 import { Drawer } from './ui';
 import { DayStatus, PersonDay, STATUSES, statusInfo } from '../lib/attendance';
 import { formatInTimezone } from '../lib/format';
@@ -157,18 +157,11 @@ export function Theatre({ people, onChanged }: {
                     className="relative flex h-full w-full items-center justify-center rounded-full p-[3px] shadow-[0_4px_12px_rgba(0,0,0,0.55)] transition-transform duration-300 group-hover:scale-125 group-focus-visible:scale-125"
                     style={{ background: info.color }}
                   >
-                    {person.profile_photo ? (
-                      <img
-                        src={person.profile_photo}
-                        alt={person.full_name}
-                        loading="lazy"
-                        className="h-full w-full rounded-full object-cover bg-slate-900"
-                      />
-                    ) : (
-                      <span className="flex h-full w-full items-center justify-center rounded-full bg-slate-900 text-[9px] sm:text-[10px] font-semibold text-white">
-                        {initialsOf(person.full_name)}
-                      </span>
-                    )}
+                    <Avatar
+                      name={person.full_name}
+                      photo={person.profile_photo}
+                      className="h-full w-full text-[9px] sm:text-[10px] bg-slate-900 text-white"
+                    />
                     <span
                       className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-900 text-white shadow"
                       style={{ background: info.color }}

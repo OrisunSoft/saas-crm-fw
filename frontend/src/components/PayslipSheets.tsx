@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
+import { api, resolveFileUrl } from '../lib/api';
 import { formatMonth } from '../lib/format';
 import { t } from '../lib/i18n';
 import { Business, Payslip, rupees } from '../lib/payroll';
@@ -70,8 +70,8 @@ function Sheet({ slip, month, business, fallbackName, isDraft }: {
     <article className="payslip mx-auto mb-6 max-w-[210mm] rounded-2xl border border-slate-200 bg-white p-6 text-xs text-slate-900 sm:p-9">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
         <div className="flex items-center gap-4">
-          {business.logo_url && (
-            <img src={business.logo_url} alt="" className="h-16 max-w-48 object-contain" />
+          {resolveFileUrl(business.logo_url) && (
+            <img src={resolveFileUrl(business.logo_url)!} alt="" className="h-16 max-w-48 object-contain" />
           )}
           <div>
             <h2 className="text-lg font-semibold">{business.legal_name || fallbackName}</h2>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, errorMessage } from '../lib/api';
 import { useToast } from '../context/ToastContext';
+import { Avatar } from '../components/EmployeeCard';
 import { LoginReady, makePassword, NewLogin, PasswordField, ResetPassword } from '../components/LoginCard';
 import {
   Card, Field, inputClass, Modal, PageHeader, plainButton, primaryButton, UsageBar,
@@ -230,13 +231,11 @@ export function CoreUsersRolesPage() {
               {pendingSignups.map((p) => (
                 <div key={String(p.membership_id)} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-3">
-                    {p.profile_photo ? (
-                      <img src={String(p.profile_photo)} alt="" className="h-10 w-10 rounded-full object-cover border" />
-                    ) : (
-                      <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center font-semibold text-slate-600">
-                        {String(p.full_name || 'E')[0]}
-                      </div>
-                    )}
+                    <Avatar
+                      name={String(p.full_name || 'E')}
+                      photo={p.profile_photo ? String(p.profile_photo) : null}
+                      className="h-10 w-10 text-xs border"
+                    />
                     <div>
                       <p className="font-semibold text-slate-900">{String(p.full_name)} · {String(p.employee_code || '')}</p>
                       <p className="text-slate-500">{String(p.email)} {p.phone ? `· ${String(p.phone)}` : ''}</p>

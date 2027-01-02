@@ -7,6 +7,7 @@ import { ThemeStudioPanel } from './ThemeStudioPanel';
 import { api } from '../lib/api';
 import { formatInTimezone } from '../lib/format';
 import { BrandLogo } from './BrandLogo';
+import { Avatar } from './EmployeeCard';
 import { DisplaySettings } from './DisplaySettings';
 import { useNotifications } from '../lib/notifications';
 import { NotificationItem } from './NotificationItem';
@@ -222,13 +223,11 @@ export function AppShell() {
 
       <div className="p-3 border-t border-slate-200">
         <div className="flex items-center gap-2.5 px-2 py-1.5">
-          {myPhoto ? (
-            <img src={myPhoto} alt={user?.fullName || ''} className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />
-          ) : (
-            <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700 shrink-0">
-              {user?.fullName?.slice(0, 2).toUpperCase()}
-            </div>
-          )}
+          <Avatar
+            name={user?.fullName || 'U'}
+            photo={myPhoto}
+            className="w-8 h-8 text-xs border border-slate-200"
+          />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-900 truncate">{user?.fullName}</p>
             <p className="text-2xs text-slate-500 truncate">
