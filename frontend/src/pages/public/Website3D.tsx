@@ -15,7 +15,6 @@ import {
   Monitor,
   Phone,
   Smartphone,
-  Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -692,7 +691,7 @@ export function Website3D() {
             <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
               <ReelSection>
                 <div className="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900/80 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-widest text-zinc-300">
-                  <Sparkles className="h-3.5 w-3.5 text-white" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-white" />
                   <span>Powered by Pawar Technology Services</span>
                 </div>
                 <h1 className="mt-5 bg-gradient-to-b from-white via-zinc-100 to-zinc-500 bg-clip-text text-4xl font-black tracking-tight text-transparent sm:text-6xl">
@@ -941,7 +940,7 @@ export function Website3D() {
                 <Tilt3DCard>
                   <div className="relative overflow-hidden rounded-3xl border border-zinc-200 bg-gradient-to-br from-neutral-950 via-zinc-900 to-neutral-950 p-8 text-center text-white shadow-2xl sm:p-12">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-200">
-                      <Sparkles className="h-3 w-3" /> Tailored Enterprise Deployment
+                      <span className="h-1.5 w-1.5 rounded-full bg-white" /> Tailored Enterprise Deployment
                     </span>
                     <h2 className="mt-4 text-2xl font-black tracking-tight sm:text-4xl">
                       Ready to Launch Your Custom Multi-Tenant Workspace?
