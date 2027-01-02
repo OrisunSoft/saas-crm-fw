@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { api, resolveFileUrl } from '../../lib/api';
+import { api, errorMessage, resolveFileUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Badge, Card, Modal, PageHeader } from '../../components/ui';
+import { Badge, Card, ConfirmDialog, Modal, PageHeader } from '../../components/ui';
 import { formatCurrencyINR, formatInTimezone } from '../../lib/format';
-import { CreditCard, Plus, Printer } from 'lucide-react';
+import { CreditCard, Plus, Printer, Trash2 } from 'lucide-react';
 import { ExportButtons } from '../../components/ExportButtons';
 import { t, tCode } from '../../lib/i18n';
 
@@ -18,6 +18,8 @@ export function CrmInvoicesPage() {
   const [clients, setClients] = useState<Record<string, unknown>[]>([]);
   const [biz, setBiz] = useState<Record<string, unknown> | null>(null);
   const [printInv, setPrintInv] = useState<Record<string, unknown> | null>(null);
+  const [deleteInvTarget, setDeleteInvTarget] = useState<Record<string, unknown> | null>(null);
+  const [deletingInv, setDeletingInv] = useState(false);
 
   const [invOpen, setInvOpen] = useState(false);
   const [invForm, setInvForm] = useState({
@@ -302,6 +304,13 @@ export function CrmInvoicesPage() {
                     >
                       <Printer className="w-3 h-3" /> {t('PDF')}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteInvTarget(inv)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 border border-rose-200 bg-rose-50 text-rose-600 rounded-md hover:bg-rose-100"
+                    >
+                      <Trash2 className="w-3 h-3" /> {t('Delete')}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -519,6 +528,33 @@ export function CrmInvoicesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteInvTarget)}
+        title={t('Move Invoice to Recycle Bin?')}
+        message={t('Invoice #{name} will be moved to the 7-Day Recycle Bin and can be restored within 7 days.', {
+          name: String(deleteInvTarget?.invoice_number || ''),
+        })}
+        busy={deletingInv}
+        onCancel={() => setDeleteInvTarget(null)}
+        onConfirm={async () => {
+          if (!deleteInvTarget) return;
+          setDeletingInv(true);
+          try {
+            await api.post('/recycle-bin/soft-delete', {
+              entityType: 'invoice',
+              entityId: Number(deleteInvTarget.id),
+            });
+            toast(t('Invoice moved to 7-Day Recycle Bin'), 'success');
+            setDeleteInvTarget(null);
+            load();
+          } catch (err) {
+            toast(errorMessage(err, t('Could not delete invoice')), 'error');
+          } finally {
+            setDeletingInv(false);
+          }
+        }}
+      />
     </div>
   );
 }

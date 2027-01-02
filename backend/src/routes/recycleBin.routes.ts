@@ -41,10 +41,14 @@ const TABLE_MAP: Record<
 > = {
   lead: { table: 'crm_leads', titleCol: 'company_name' },
   deal: { table: 'crm_deals', titleCol: 'deal_title' },
-  proposal: { table: 'crm_proposals', titleCol: 'proposal_title' },
+  proposal: { table: 'crm_proposals', titleCol: 'title' },
   invoice: { table: 'crm_invoices', titleCol: 'invoice_number' },
   project: { table: 'crm_projects', titleCol: 'project_name' },
-  document: { table: 'crm_documents', titleCol: 'title' },
+  document: { table: 'crm_documents', titleCol: 'document_name' },
+  client: { table: 'crm_clients', titleCol: 'company_name' },
+  employee_document: { table: 'employee_documents', titleCol: 'document_name' },
+  task: { table: 'crm_tasks', titleCol: 'title' },
+  ticket: { table: 'crm_support_tickets', titleCol: 'subject' },
   employee: { table: 'employees', titleCol: 'full_name' },
 };
 
@@ -66,11 +70,23 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
 
 router.post(
   '/soft-delete',
-  requirePermission('people.manage', 'crm.manage', 'core.manage'),
+  requirePermission('people.manage', 'employee.manage', 'crm.manage', 'crm.billing', 'core.manage'),
   async (req: AuthenticatedRequest, res: Response) => {
     await ensureRecycleBinTable();
     const schema = z.object({
-      entityType: z.enum(['employee', 'lead', 'deal', 'proposal', 'invoice', 'project', 'document']),
+      entityType: z.enum([
+        'employee',
+        'employee_document',
+        'lead',
+        'deal',
+        'proposal',
+        'invoice',
+        'project',
+        'document',
+        'client',
+        'task',
+        'ticket',
+      ]),
       entityId: z.number().int().positive(),
     });
     const parsed = schema.safeParse(req.body);
@@ -96,10 +112,12 @@ router.post(
 
     if (entityType === 'employee') {
       // Soft-delete employee cleanly without breaking historical attendance/payroll FK references
-      const [prevMem] = await queryRows<RowDataPacket[]>(
-        `SELECT id, account_status FROM memberships WHERE tenant_id = ? AND employee_id = ? LIMIT 1`,
-        [tid, entityId]
-      );
+      const [prevMem] = row.user_id
+        ? await queryRows<RowDataPacket[]>(
+            `SELECT user_id, account_status FROM memberships WHERE tenant_id = ? AND user_id = ? LIMIT 1`,
+            [tid, row.user_id]
+          )
+        : [];
       await execSql(
         `INSERT INTO recycle_bin (tenant_id, entity_type, entity_id, title, payload, deleted_by, expires_at)
          VALUES (?, ?, ?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY))`,
@@ -111,7 +129,7 @@ router.post(
           JSON.stringify({
             previousStatus: row.employment_status,
             previousAccountStatus: prevMem?.account_status || null,
-            membershipId: prevMem?.id || null,
+            userId: prevMem?.user_id || row.user_id || null,
           }),
           req.user!.id,
         ]
@@ -120,10 +138,10 @@ router.post(
         `UPDATE employees SET employment_status = 'TERMINATED' WHERE tenant_id = ? AND id = ?`,
         [tid, entityId]
       );
-      if (prevMem?.id) {
+      if (prevMem?.user_id) {
         await execSql(
-          `UPDATE memberships SET account_status = 'INACTIVE' WHERE tenant_id = ? AND id = ?`,
-          [tid, prevMem.id]
+          `UPDATE memberships SET account_status = 'INACTIVE' WHERE tenant_id = ? AND user_id = ?`,
+          [tid, prevMem.user_id]
         );
       }
     } else {
@@ -178,10 +196,11 @@ router.post(
         `UPDATE employees SET employment_status = ? WHERE tenant_id = ? AND id = ?`,
         [prevStatus, tid, item.entity_id]
       );
-      if (payload?.membershipId) {
+      const uid = payload?.userId || payload?.membershipId;
+      if (uid) {
         await execSql(
-          `UPDATE memberships SET account_status = ? WHERE tenant_id = ? AND id = ?`,
-          [payload.previousAccountStatus || 'ACTIVE', tid, payload.membershipId]
+          `UPDATE memberships SET account_status = ? WHERE tenant_id = ? AND user_id = ?`,
+          [payload.previousAccountStatus || 'ACTIVE', tid, uid]
         );
       }
     } else {

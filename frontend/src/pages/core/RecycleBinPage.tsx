@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
-import { Badge, Card, PageHeader } from '../../components/ui';
+import { Badge, Card, ConfirmDialog, PageHeader } from '../../components/ui';
 import { RotateCcw, Trash2 } from 'lucide-react';
 
 interface RecycleItem {
@@ -46,14 +46,21 @@ export function RecycleBinPage() {
     }
   };
 
-  const deleteForever = async (id: number) => {
-    if (!window.confirm('Permanently delete this item? This cannot be undone.')) return;
+  const [confirmItem, setConfirmItem] = useState<RecycleItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const deleteForever = async () => {
+    if (!confirmItem) return;
+    setDeleting(true);
     try {
-      await api.delete(`/recycle-bin/${id}`);
+      await api.delete(`/recycle-bin/${confirmItem.id}`);
       toast('Permanently deleted', 'success');
-      setItems((prev) => prev.filter((x) => x.id !== id));
+      setItems((prev) => prev.filter((x) => x.id !== confirmItem.id));
+      setConfirmItem(null);
     } catch (err) {
       toast(errorMessage(err), 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -106,7 +113,7 @@ export function RecycleBinPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => deleteForever(item.id)}
+                        onClick={() => setConfirmItem(item)}
                         className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -119,6 +126,16 @@ export function RecycleBinPage() {
           </div>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(confirmItem)}
+        title="Permanently Delete Item?"
+        message={`"${confirmItem?.title || ''}" will be permanently deleted and cannot be recovered.`}
+        confirmLabel="Delete Forever"
+        busy={deleting}
+        onCancel={() => setConfirmItem(null)}
+        onConfirm={deleteForever}
+      />
     </div>
   );
 }

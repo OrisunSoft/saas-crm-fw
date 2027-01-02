@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, errorMessage, resolveFileUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Badge, Card, PageHeader } from '../../components/ui';
+import { Badge, Card, ConfirmDialog, PageHeader } from '../../components/ui';
 import { formatInTimezone } from '../../lib/format';
 import { Download, Eye, FileUp, Trash2 } from 'lucide-react';
 import { t, tCode } from '../../lib/i18n';
@@ -13,6 +13,8 @@ export function CrmDocumentsPage() {
   const [docs, setDocs] = useState<Record<string, unknown>[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [visibility, setVisibility] = useState<'INTERNAL' | 'CLIENT'>('INTERNAL');
+  const [deleteTarget, setDeleteTarget] = useState<Record<string, unknown> | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = () => api.get('/crm/documents').then((res) => setDocs(res.data));
 
@@ -114,15 +116,7 @@ export function CrmDocumentsPage() {
                       </a>
                       <button
                         type="button"
-                        onClick={async () => {
-                          try {
-                            await api.delete(`/crm/documents/${d.id}`);
-                            toast(t('Document deleted'), 'success');
-                            load();
-                          } catch (err) {
-                            toast(errorMessage(err, t('Could not delete document')), 'error');
-                          }
-                        }}
+                        onClick={() => setDeleteTarget(d)}
                         className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-100"
                         title={t('Delete')}
                       >
@@ -136,6 +130,33 @@ export function CrmDocumentsPage() {
           </tbody>
         </table>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={t('Move Document to Recycle Bin?')}
+        message={t('"{name}" will be moved to the 7-Day Recycle Bin and can be restored within 7 days.', {
+          name: String(deleteTarget?.document_name || ''),
+        })}
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await api.post('/recycle-bin/soft-delete', {
+              entityType: 'document',
+              entityId: Number(deleteTarget.id),
+            });
+            toast(t('Moved to 7-Day Recycle Bin'), 'success');
+            setDeleteTarget(null);
+            load();
+          } catch (err) {
+            toast(errorMessage(err, t('Could not delete document')), 'error');
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
     </div>
   );
 }

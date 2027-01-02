@@ -365,3 +365,47 @@ export function UsageBar({
     </div>
   );
 }
+
+/** Confirmation popup before deleting or moving any item to the 7-Day Recycle Bin. */
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = 'Move to Recycle Bin',
+  danger = true,
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal open={open} onClose={onCancel} title={title} maxWidth="max-w-md">
+      <div className="space-y-4 text-xs">
+        <p className="text-slate-600 leading-relaxed">{message}</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancel} disabled={busy} className={plainButton}>
+            {t('Cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={busy}
+            className={`px-4 py-2 rounded-lg font-medium text-white disabled:opacity-50 ${
+              danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-slate-900 hover:bg-slate-800'
+            }`}
+          >
+            {busy ? t('Deleting...') : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

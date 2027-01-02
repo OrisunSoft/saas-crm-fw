@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { api, errorMessage, resolveFileUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Badge, Card, Modal, PageHeader } from '../../components/ui';
+import { Badge, Card, ConfirmDialog, Modal, PageHeader } from '../../components/ui';
 import { formatCurrencyINR } from '../../lib/format';
-import { ArrowRightLeft, Pencil, Plus, Printer } from 'lucide-react';
+import { ArrowRightLeft, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { t, tCode } from '../../lib/i18n';
 
 const DEFAULT_QUOTE_PHRASE =
@@ -23,6 +23,8 @@ export function CrmProposalsPage() {
   const [biz, setBiz] = useState<Record<string, unknown> | null>(null);
   const [printProposal, setPrintProposal] = useState<Record<string, unknown> | null>(null);
   const [editingPropId, setEditingPropId] = useState<number | null>(null);
+  const [deletePropTarget, setDeletePropTarget] = useState<Record<string, unknown> | null>(null);
+  const [deletingProp, setDeletingProp] = useState(false);
 
   const [svcOpen, setSvcOpen] = useState(false);
   const [svcForm, setSvcForm] = useState({
@@ -303,6 +305,13 @@ export function CrmProposalsPage() {
                       >
                         <Printer className="w-3 h-3" /> {t('PDF')}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletePropTarget(p)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-100"
+                      >
+                        <Trash2 className="w-3 h-3" /> {t('Delete')}
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -563,6 +572,33 @@ export function CrmProposalsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deletePropTarget)}
+        title={t('Move Quotation to Recycle Bin?')}
+        message={t('"{name}" will be moved to the 7-Day Recycle Bin and can be restored within 7 days.', {
+          name: String(deletePropTarget?.title || deletePropTarget?.proposal_number || ''),
+        })}
+        busy={deletingProp}
+        onCancel={() => setDeletePropTarget(null)}
+        onConfirm={async () => {
+          if (!deletePropTarget) return;
+          setDeletingProp(true);
+          try {
+            await api.post('/recycle-bin/soft-delete', {
+              entityType: 'proposal',
+              entityId: Number(deletePropTarget.id),
+            });
+            toast(t('Quotation moved to 7-Day Recycle Bin'), 'success');
+            setDeletePropTarget(null);
+            load();
+          } catch (err) {
+            toast(errorMessage(err, t('Could not delete quotation')), 'error');
+          } finally {
+            setDeletingProp(false);
+          }
+        }}
+      />
     </div>
   );
 }

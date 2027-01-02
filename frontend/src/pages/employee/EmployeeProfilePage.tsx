@@ -4,7 +4,7 @@ import { api, errorMessage, resolveFileUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { EmployeeCard } from '../../components/EmployeeCard';
-import { Badge, Card, Modal, PageHeader } from '../../components/ui';
+import { Badge, Card, ConfirmDialog, Modal, PageHeader } from '../../components/ui';
 import { formatInTimezone } from '../../lib/format';
 import { Check, FileUp, Trash2, UserPlus, X } from 'lucide-react';
 import { t, tCode } from '../../lib/i18n';
@@ -41,6 +41,8 @@ export function EmployeeProfilePage() {
 
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docType, setDocType] = useState('Aadhaar / PAN');
+  const [deleteDocTarget, setDeleteDocTarget] = useState<Record<string, unknown> | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
 
   const load = async () => {
     const res = await api.get(`/employees/${id}`);
@@ -319,15 +321,7 @@ export function EmployeeProfilePage() {
                         )}
                         {(hasPermission('employee.manage') || Number(id) === tenant?.employeeId) && (
                           <button
-                            onClick={async () => {
-                              try {
-                                await api.delete(`/employees/${id}/documents/${d.id}`);
-                                toast(t('Document deleted'), 'success');
-                                load();
-                              } catch (err) {
-                                toast(errorMessage(err, t('Could not delete document')), 'error');
-                              }
-                            }}
+                            onClick={() => setDeleteDocTarget(d)}
                             className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
                             title={t('Delete')}
                           >
@@ -547,6 +541,33 @@ export function EmployeeProfilePage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteDocTarget)}
+        title={t('Move KYC Document to Recycle Bin?')}
+        message={t('"{name}" will be moved to the 7-Day Recycle Bin and can be restored within 7 days.', {
+          name: String(deleteDocTarget?.document_name || ''),
+        })}
+        busy={deletingDoc}
+        onCancel={() => setDeleteDocTarget(null)}
+        onConfirm={async () => {
+          if (!deleteDocTarget) return;
+          setDeletingDoc(true);
+          try {
+            await api.post('/recycle-bin/soft-delete', {
+              entityType: 'employee_document',
+              entityId: Number(deleteDocTarget.id),
+            });
+            toast(t('Document moved to 7-Day Recycle Bin'), 'success');
+            setDeleteDocTarget(null);
+            load();
+          } catch (err) {
+            toast(errorMessage(err, t('Could not delete document')), 'error');
+          } finally {
+            setDeletingDoc(false);
+          }
+        }}
+      />
     </div>
   );
 }

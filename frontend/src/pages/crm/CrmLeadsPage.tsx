@@ -3,7 +3,7 @@ import { api, errorMessage } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Board } from '../../components/Board';
-import { Badge, Card, Drawer, Modal, PageHeader } from '../../components/ui';
+import { Badge, Card, ConfirmDialog, Drawer, Modal, PageHeader } from '../../components/ui';
 import { LEAD_STAGES } from '../../lib/crm';
 import { formatCurrencyINR, formatInTimezone } from '../../lib/format';
 import { Globe, Kanban, List, Lock, Mail, MessageCircle, Phone, Plus, Send, UserCheck, UserPlus } from 'lucide-react';
@@ -236,6 +236,9 @@ export function CrmLeadsPage() {
     const res = await api.get(`/crm/leads/${lead.id}/activities`);
     setActivities(res.data);
   };
+
+  const [deleteLeadTarget, setDeleteLeadTarget] = useState<Lead | null>(null);
+  const [deletingLead, setDeletingLead] = useState(false);
 
   const convertToClient = async (leadId: number) => {
     await api.post(`/crm/leads/${leadId}/convert`);
@@ -471,6 +474,13 @@ export function CrmLeadsPage() {
                   <UserCheck className="w-4 h-4" /> {t('Convert to Client')}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setDeleteLeadTarget(selectedLead)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-rose-200 bg-rose-50 text-rose-600 rounded-lg font-medium hover:bg-rose-100"
+              >
+                {t('Delete Lead')}
+              </button>
             </div>
 
             <form
@@ -909,6 +919,34 @@ export function CrmLeadsPage() {
           </p>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteLeadTarget)}
+        title={t('Move Lead to Recycle Bin?')}
+        message={t('"{name}" will be moved to the 7-Day Recycle Bin and can be restored within 7 days.', {
+          name: deleteLeadTarget?.company_name || deleteLeadTarget?.contact_person || '',
+        })}
+        busy={deletingLead}
+        onCancel={() => setDeleteLeadTarget(null)}
+        onConfirm={async () => {
+          if (!deleteLeadTarget) return;
+          setDeletingLead(true);
+          try {
+            await api.post('/recycle-bin/soft-delete', {
+              entityType: 'lead',
+              entityId: Number(deleteLeadTarget.id),
+            });
+            toast(t('Lead moved to 7-Day Recycle Bin'), 'success');
+            setDeleteLeadTarget(null);
+            setSelectedLead(null);
+            load();
+          } catch (err) {
+            toast(errorMessage(err, t('Could not delete lead')), 'error');
+          } finally {
+            setDeletingLead(false);
+          }
+        }}
+      />
     </div>
   );
 }
