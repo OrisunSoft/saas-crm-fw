@@ -167,6 +167,11 @@ async function ensureSalesAccessTable() {
       PRIMARY KEY (tenant_id, user_id)
     )
   `);
+  try {
+    await execSql(`ALTER TABLE crm_leads ADD COLUMN assignment_status VARCHAR(20) NOT NULL DEFAULT 'UNASSIGNED'`);
+  } catch {
+    // Column already exists
+  }
   salesAccessReady = true;
 }
 
@@ -191,31 +196,40 @@ router.get(
     await ensureSalesAccessTable();
     const tid = req.tenant!.tenantId;
     const uid = req.user!.id;
+    const isAllScope = req.tenant!.dataScope === 'ALL';
+
     let allowedStages: string[] | null = null;
-    if (req.tenant!.dataScope !== 'ALL') {
+    let hasManualAccessRow = false;
+    if (!isAllScope) {
       const [acc] = await queryRows<RowDataPacket[]>(
         `SELECT allowed_stages FROM crm_sales_access WHERE tenant_id = ? AND user_id = ?`,
         [tid, uid]
       );
       if (acc) {
+        hasManualAccessRow = true;
         allowedStages = parseStageList(acc.allowed_stages);
       }
     }
 
-    if (allowedStages && allowedStages.length === 0) {
-      res.json([]);
-      return;
+    // Non-admin reps only see leads explicitly assigned to them, or unassigned pool leads in their manually granted stages.
+    const params: unknown[] = [tid];
+    let accessClause = '';
+    if (!isAllScope) {
+      if (hasManualAccessRow && allowedStages && allowedStages.length > 0) {
+        accessClause = ` AND (l.assigned_to = ? OR (l.assigned_to IS NULL AND l.status IN (?)))`;
+        params.push(uid, allowedStages);
+      } else {
+        accessClause = ` AND l.assigned_to = ?`;
+        params.push(uid);
+      }
     }
-
-    const stageClause = allowedStages ? ` AND l.status IN (?)` : '';
-    const params: unknown[] = allowedStages ? [tid, allowedStages] : [tid];
 
     const rows = await queryRows<RowDataPacket[]>(
       `SELECT l.*, u.full_name AS assigned_to_name,
               (SELECT COUNT(*) FROM crm_clients c WHERE c.tenant_id = l.tenant_id AND c.lead_id = l.id) AS is_converted
        FROM crm_leads l
        LEFT JOIN users u ON u.id = l.assigned_to
-       WHERE l.tenant_id = ?${stageClause}
+       WHERE l.tenant_id = ?${accessClause}
        ORDER BY l.created_at DESC`,
       params
     );
@@ -277,11 +291,18 @@ router.post(
         d.estimatedValue,
         d.status,
         d.priority,
-        d.assignedTo === undefined ? req.user!.id : d.assignedTo,
+        d.assignedTo ?? null,
         d.nextFollowup ? toMySqlUtcDatetime(new Date(d.nextFollowup)) : null,
         d.notes ?? null,
       ]
     );
+    await ensureSalesAccessTable();
+    if (d.assignedTo) {
+      await execSql(
+        `UPDATE crm_leads SET assignment_status = 'PENDING' WHERE tenant_id = ? AND id = ?`,
+        [req.tenant!.tenantId, result.insertId]
+      );
+    }
     await recordAudit({
       tenantId: req.tenant!.tenantId,
       userId: req.user!.id,
@@ -305,8 +326,13 @@ router.patch(
   '/leads/:id',
   requirePermission('crm.manage'),
   async (req: AuthenticatedRequest, res: Response) => {
+    await ensureSalesAccessTable();
     const id = Number(req.params.id);
+    const tid = req.tenant!.tenantId;
     const d = req.body || {};
+    const hasAssignedTo = Object.prototype.hasOwnProperty.call(d, 'assignedTo');
+    const newAssignedTo = hasAssignedTo ? (d.assignedTo === null || d.assignedTo === '' ? null : Number(d.assignedTo)) : undefined;
+
     await execSql(
       `UPDATE crm_leads
        SET company_name = COALESCE(?, company_name),
@@ -316,7 +342,6 @@ router.patch(
            estimated_value = COALESCE(?, estimated_value),
            status = COALESCE(?, status),
            priority = COALESCE(?, priority),
-           assigned_to = COALESCE(?, assigned_to),
            next_followup = COALESCE(?, next_followup),
            not_converted_reason = COALESCE(?, not_converted_reason),
            notes = COALESCE(?, notes)
@@ -329,20 +354,34 @@ router.patch(
         d.estimatedValue ?? null,
         d.status ?? null,
         d.priority ?? null,
-        d.assignedTo ?? null,
         d.nextFollowup ? toMySqlUtcDatetime(new Date(d.nextFollowup)) : null,
         d.notConvertedReason ?? null,
         d.notes ?? null,
-        req.tenant!.tenantId,
+        tid,
         id,
       ]
     );
-    if (d.assignedTo) {
-      const [lead] = await queryRows<RowDataPacket[]>(
-        `SELECT company_name FROM crm_leads WHERE tenant_id = ? AND id = ?`,
-        [req.tenant!.tenantId, id]
-      );
-      if (lead) await tellAssigned(req, Number(d.assignedTo), 'lead', lead.company_name, id);
+
+    if (hasAssignedTo) {
+      if (newAssignedTo === null) {
+        await execSql(
+          `UPDATE crm_leads SET assigned_to = NULL, assignment_status = 'UNASSIGNED' WHERE tenant_id = ? AND id = ?`,
+          [tid, id]
+        );
+      } else if (newAssignedTo) {
+        const nextStatus = newAssignedTo === req.user!.id ? 'ACCEPTED' : 'PENDING';
+        await execSql(
+          `UPDATE crm_leads SET assigned_to = ?, assignment_status = ? WHERE tenant_id = ? AND id = ?`,
+          [newAssignedTo, nextStatus, tid, id]
+        );
+        const [lead] = await queryRows<RowDataPacket[]>(
+          `SELECT company_name FROM crm_leads WHERE tenant_id = ? AND id = ?`,
+          [tid, id]
+        );
+        if (lead && newAssignedTo !== req.user!.id) {
+          await tellAssigned(req, newAssignedTo, 'lead', lead.company_name, id);
+        }
+      }
     }
     res.json({ ok: true });
   }
@@ -373,7 +412,7 @@ router.get('/sales-access/me', requirePermission('crm.view'), async (req: Authen
     `SELECT allowed_stages FROM crm_sales_access WHERE tenant_id = ? AND user_id = ?`,
     [req.tenant!.tenantId, req.user!.id]
   );
-  res.json({ allowedStages: acc ? parseStageList(acc.allowed_stages) : ALL_LEAD_STAGES });
+  res.json({ allowedStages: acc ? parseStageList(acc.allowed_stages) : [] });
 });
 
 router.get('/sales-access', requirePermission('crm.view'), async (req: AuthenticatedRequest, res: Response) => {
@@ -426,12 +465,13 @@ router.put('/sales-access/:userId', requirePermission('crm.manage'), async (req:
 });
 
 router.post('/leads/:id/claim', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  await ensureSalesAccessTable();
   const tid = req.tenant!.tenantId;
   const uid = req.user!.id;
   const id = Number(req.params.id);
 
   const result = await execSql(
-    `UPDATE crm_leads SET assigned_to = ? WHERE tenant_id = ? AND id = ? AND assigned_to IS NULL`,
+    `UPDATE crm_leads SET assigned_to = ?, assignment_status = 'ACCEPTED' WHERE tenant_id = ? AND id = ? AND assigned_to IS NULL`,
     [uid, tid, id]
   );
 
@@ -448,7 +488,8 @@ router.post('/leads/:id/claim', requirePermission('crm.manage'), async (req: Aut
       return;
     }
     if (Number(lead.assigned_to) === uid) {
-      res.json({ ok: true, assignedTo: uid, assignedToName: req.user!.fullName });
+      await execSql(`UPDATE crm_leads SET assignment_status = 'ACCEPTED' WHERE tenant_id = ? AND id = ?`, [tid, id]);
+      res.json({ ok: true, assignedTo: uid, assignedToName: req.user!.fullName, assignmentStatus: 'ACCEPTED' });
       return;
     }
     res.status(409).json({
@@ -457,7 +498,39 @@ router.post('/leads/:id/claim', requirePermission('crm.manage'), async (req: Aut
     return;
   }
 
-  res.json({ ok: true, assignedTo: uid, assignedToName: req.user!.fullName });
+  res.json({ ok: true, assignedTo: uid, assignedToName: req.user!.fullName, assignmentStatus: 'ACCEPTED' });
+});
+
+router.post('/leads/:id/accept', requirePermission('crm.view'), async (req: AuthenticatedRequest, res: Response) => {
+  await ensureSalesAccessTable();
+  const tid = req.tenant!.tenantId;
+  const uid = req.user!.id;
+  const id = Number(req.params.id);
+  const result = await execSql(
+    `UPDATE crm_leads SET assignment_status = 'ACCEPTED' WHERE tenant_id = ? AND id = ? AND assigned_to = ?`,
+    [tid, id, uid]
+  );
+  if (result.affectedRows === 0) {
+    res.status(404).json({ error: 'Assigned lead not found for your account' });
+    return;
+  }
+  res.json({ ok: true, assignmentStatus: 'ACCEPTED' });
+});
+
+router.post('/leads/:id/decline', requirePermission('crm.view'), async (req: AuthenticatedRequest, res: Response) => {
+  await ensureSalesAccessTable();
+  const tid = req.tenant!.tenantId;
+  const uid = req.user!.id;
+  const id = Number(req.params.id);
+  const result = await execSql(
+    `UPDATE crm_leads SET assigned_to = NULL, assignment_status = 'UNASSIGNED' WHERE tenant_id = ? AND id = ? AND assigned_to = ?`,
+    [tid, id, uid]
+  );
+  if (result.affectedRows === 0) {
+    res.status(404).json({ error: 'Assigned lead not found for your account' });
+    return;
+  }
+  res.json({ ok: true, assignmentStatus: 'UNASSIGNED' });
 });
 
 router.post('/leads/assign-funnel', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {

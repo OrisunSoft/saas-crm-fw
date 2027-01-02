@@ -3,7 +3,8 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Board } from '../../components/Board';
-import { Badge, Modal, PageHeader } from '../../components/ui';
+import { Badge, Card, Modal, PageHeader } from '../../components/ui';
+import { FunnelChart } from '../../components/charts';
 import { DEAL_STAGES } from '../../lib/crm';
 import { formatCurrencyINR, formatDay } from '../../lib/format';
 import { Plus } from 'lucide-react';
@@ -47,6 +48,12 @@ export function CrmDealsPage() {
     .filter((d) => d.stage !== 'LOST')
     .reduce((acc, d) => acc + (Number(d.deal_value) * Number(d.probability)) / 100, 0);
 
+  const funnelStages = DEAL_STAGES.map((stage) => {
+    const inStage = deals.filter((d) => d.stage === stage.key);
+    const worth = inStage.reduce((sum, d) => sum + Number(d.deal_value), 0);
+    return { ...stage, value: inStage.length, note: formatCurrencyINR(worth) };
+  });
+
   return (
     <div>
       <PageHeader
@@ -63,6 +70,18 @@ export function CrmDealsPage() {
           </button>
         }
       />
+
+      <Card className="mb-4 p-4">
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-slate-900">{t('Sales Funnel (Deals by Stage)')}</h3>
+          {!deals.length && (
+            <span className="text-[11px] text-slate-400">
+              {t('No deals yet — add your first deal to populate stage counts.')}
+            </span>
+          )}
+        </div>
+        <FunnelChart title={t('Sales funnel: deals by stage')} stages={funnelStages} />
+      </Card>
 
       <Board
         stages={DEAL_STAGES}

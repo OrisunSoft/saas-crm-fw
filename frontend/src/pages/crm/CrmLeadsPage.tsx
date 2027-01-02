@@ -23,6 +23,7 @@ interface Lead {
   next_followup: string | null;
   assigned_to: number | null;
   assigned_to_name: string | null;
+  assignment_status?: 'UNASSIGNED' | 'PENDING' | 'ACCEPTED' | 'DECLINED';
   is_converted: number;
 }
 
@@ -50,15 +51,20 @@ function LeadContactActions({
   myUserId,
   canOverride,
   onClaim,
+  onAccept,
+  onDecline,
 }: {
   lead: Lead;
   myUserId?: number;
   canOverride: boolean;
   onClaim: (lead: Lead) => void;
+  onAccept: (lead: Lead) => void;
+  onDecline: (lead: Lead) => void;
 }) {
   const dial = cleanDialPhone(lead.phone);
   const takenByOther = Boolean(lead.assigned_to && myUserId && lead.assigned_to !== myUserId);
   const isMine = Boolean(lead.assigned_to && myUserId && lead.assigned_to === myUserId);
+  const isPendingMine = isMine && lead.assignment_status === 'PENDING';
 
   return (
     <div
@@ -77,9 +83,28 @@ function LeadContactActions({
       {takenByOther && (
         <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
           <Lock className="h-3 w-3" /> {t('Taken by {name}', { name: lead.assigned_to_name || 'Rep' })}
+          {lead.assignment_status === 'PENDING' ? ` (${t('Pending')})` : ''}
         </span>
       )}
-      {isMine && (
+      {isPendingMine && (
+        <>
+          <button
+            type="button"
+            onClick={() => onAccept(lead)}
+            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+          >
+            {t('Accept Lead')}
+          </button>
+          <button
+            type="button"
+            onClick={() => onDecline(lead)}
+            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100"
+          >
+            {t('Decline')}
+          </button>
+        </>
+      )}
+      {isMine && !isPendingMine && (
         <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700">
           {t('My Lead')}
         </span>
@@ -214,13 +239,80 @@ export function CrmLeadsPage() {
       setLeads((prev) =>
         prev.map((x) =>
           x.id === lead.id
-            ? { ...x, assigned_to: res.data.assignedTo, assigned_to_name: res.data.assignedToName }
+            ? {
+                ...x,
+                assigned_to: res.data.assignedTo,
+                assigned_to_name: res.data.assignedToName,
+                assignment_status: 'ACCEPTED',
+              }
             : x
         )
       );
       toast(t('Lead added to My Leads'), 'success');
     } catch (err) {
       toast(errorMessage(err, t('Could not claim lead')), 'error');
+      load();
+    }
+  };
+
+  const acceptLead = async (lead: Lead) => {
+    try {
+      await api.post(`/crm/leads/${lead.id}/accept`);
+      setLeads((prev) =>
+        prev.map((x) => (x.id === lead.id ? { ...x, assignment_status: 'ACCEPTED' } : x))
+      );
+      setSelectedLead((prev) =>
+        prev && prev.id === lead.id ? { ...prev, assignment_status: 'ACCEPTED' } : prev
+      );
+      toast(t('Lead accepted'), 'success');
+    } catch (err) {
+      toast(errorMessage(err, t('Could not accept lead')), 'error');
+      load();
+    }
+  };
+
+  const declineLead = async (lead: Lead) => {
+    try {
+      await api.post(`/crm/leads/${lead.id}/decline`);
+      setLeads((prev) =>
+        prev.map((x) =>
+          x.id === lead.id
+            ? { ...x, assigned_to: null, assigned_to_name: null, assignment_status: 'UNASSIGNED' }
+            : x
+        )
+      );
+      if (selectedLead?.id === lead.id) setSelectedLead(null);
+      toast(t('Lead declined and returned to pool'), 'success');
+    } catch (err) {
+      toast(errorMessage(err, t('Could not decline lead')), 'error');
+      load();
+    }
+  };
+
+  const assignLeadFromList = async (leadId: number, assignedTo: number | null) => {
+    try {
+      await api.patch(`/crm/leads/${leadId}`, { assignedTo });
+      const rep = assignedTo ? salesReps.find((r) => r.user_id === assignedTo) : null;
+      const nextStatus: Lead['assignment_status'] = !assignedTo
+        ? 'UNASSIGNED'
+        : assignedTo === user?.id
+          ? 'ACCEPTED'
+          : 'PENDING';
+      setLeads((prev) =>
+        prev.map((x) =>
+          x.id === leadId
+            ? {
+                ...x,
+                assigned_to: assignedTo,
+                assigned_to_name: rep ? rep.full_name : null,
+                assignment_status: nextStatus,
+              }
+            : x
+        )
+      );
+      toast(assignedTo ? t('Lead assigned') : t('Lead moved to Unassigned Pool'), 'success');
+    } catch (err) {
+      toast(errorMessage(err, t('Could not update lead access')), 'error');
       load();
     }
   };
@@ -386,6 +478,8 @@ export function CrmLeadsPage() {
                   myUserId={user?.id}
                   canOverride={tenant?.dataScope === 'ALL'}
                   onClaim={claimLead}
+                  onAccept={acceptLead}
+                  onDecline={declineLead}
                 />
               </div>
             </>
@@ -401,6 +495,7 @@ export function CrmLeadsPage() {
                   <th className="px-4 py-3">{t('Stage')}</th>
                   <th className="px-4 py-3">{t('Value')}</th>
                   <th className="px-4 py-3">{t('Priority')}</th>
+                  <th className="px-4 py-3">{t('Lead Access')}</th>
                   <th className="px-4 py-3">{t('Follow-up')}</th>
                   <th className="px-4 py-3">Contact Actions</th>
                 </tr>
@@ -421,6 +516,29 @@ export function CrmLeadsPage() {
                     </td>
                     <td className="px-4 py-3 font-medium">{formatCurrencyINR(Number(l.estimated_value))}</td>
                     <td className="px-4 py-3">{tCode(l.priority)}</td>
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                      {tenant?.dataScope === 'ALL' ? (
+                        <select
+                          aria-label={t('Assign lead access')}
+                          value={l.assigned_to ? String(l.assigned_to) : ''}
+                          onChange={(e) =>
+                            assignLeadFromList(l.id, e.target.value ? Number(e.target.value) : null)
+                          }
+                          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        >
+                          <option value="">{t('Unassigned (Pool)')}</option>
+                          {salesReps.map((rep) => (
+                            <option key={rep.user_id} value={String(rep.user_id)}>
+                              {rep.full_name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-slate-600">
+                          {l.assigned_to_name || t('Unassigned')}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       {l.next_followup
                         ? formatInTimezone(String(l.next_followup), tenant?.timezone)
@@ -432,6 +550,8 @@ export function CrmLeadsPage() {
                         myUserId={user?.id}
                         canOverride={tenant?.dataScope === 'ALL'}
                         onClaim={claimLead}
+                        onAccept={acceptLead}
+                        onDecline={declineLead}
                       />
                     </td>
                   </tr>
@@ -463,6 +583,8 @@ export function CrmLeadsPage() {
                     myUserId={user?.id}
                     canOverride={tenant?.dataScope === 'ALL'}
                     onClaim={claimLead}
+                    onAccept={acceptLead}
+                    onDecline={declineLead}
                   />
                 </div>
               </div>

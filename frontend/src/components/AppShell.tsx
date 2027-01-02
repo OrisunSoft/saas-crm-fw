@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, ChevronDown, Menu, Palette, Power, Search, Shield, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronDown, Copy, Menu, Palette, Power, Search, Share2, Shield, X } from 'lucide-react';
+import { PwaInstallButton } from './PwaInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { AiChatbotWidget } from './AiChatbotWidget';
 import { ThemeStudioPanel } from './ThemeStudioPanel';
@@ -26,6 +27,7 @@ export function AppShell() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [myPhoto, setMyPhoto] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState<'code' | 'link' | null>(null);
 
   useEffect(() => {
     const loadMyPhoto = () => {
@@ -243,6 +245,60 @@ export function AppShell() {
           >
             <Power className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
           </button>
+        </div>
+        {tenant && (() => {
+          const inviteCode = tenant.tenantSlug || `PTS-${tenant.tenantId}`;
+          const inviteUrl = `${window.location.origin}/login?invite=${encodeURIComponent(inviteCode)}`;
+          const waText = `Join ${tenant.tenantName} on Founders Workplace!\nCompany Code: ${inviteCode}\nLogin & Sign up link: ${inviteUrl}`;
+          return (
+            <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/90 p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <Share2 className="w-3 h-3" /> {t('Share Login & Code')}
+                </span>
+                <span className="font-mono text-[10px] font-bold text-slate-900 truncate max-w-[110px]">
+                  {inviteCode}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(inviteCode).catch(() => {});
+                    setCopiedInvite('code');
+                    setTimeout(() => setCopiedInvite(null), 1500);
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Copy className="w-2.5 h-2.5" />
+                  {copiedInvite === 'code' ? t('Copied') : t('Code')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(inviteUrl).catch(() => {});
+                    setCopiedInvite('link');
+                    setTimeout(() => setCopiedInvite(null), 1500);
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Copy className="w-2.5 h-2.5" />
+                  {copiedInvite === 'link' ? t('Copied') : t('Link')}
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(waText)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center justify-center rounded-md bg-emerald-600 px-1.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700"
+                >
+                  WhatsApp
+                </a>
+              </div>
+            </div>
+          );
+        })()}
+        <div className="mt-2">
+          <PwaInstallButton compact />
         </div>
         {/* Product Maker Brand Badge */}
         <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-zinc-300/80 bg-gradient-to-r from-zinc-100/90 via-white to-zinc-100/90 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">

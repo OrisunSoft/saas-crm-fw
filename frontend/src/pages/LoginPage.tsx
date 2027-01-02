@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DisplaySettings } from '../components/DisplaySettings';
+import { PwaInstallButton } from '../components/PwaInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api, errorMessage } from '../lib/api';
@@ -137,6 +138,7 @@ export function LoginPage({ portal = 'client' }: { portal?: 'client' | 'admin' |
       }`}
     >
       <div className="fixed right-3 top-3">
+        <PwaInstallButton />
         <DisplaySettings />
       </div>
       <div className="rise w-full max-w-md bg-white rounded-2xl p-6 sm:p-8 shadow-2xl">
