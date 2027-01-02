@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { api, errorMessage } from '../../lib/api';
+import { api, errorMessage, resolveFileUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Card, PageHeader } from '../../components/ui';
 import { formatInTimezone } from '../../lib/format';
-import { FileUp } from 'lucide-react';
+import { Download, Eye, FileUp, Trash2 } from 'lucide-react';
 import { t, tCode } from '../../lib/i18n';
 
 export function CrmDocumentsPage() {
@@ -65,31 +65,72 @@ export function CrmDocumentsPage() {
               <th className="px-4 py-3">{t('Document')}</th>
               <th className="px-4 py-3">{t('Visibility')}</th>
               <th className="px-4 py-3">{t('Uploaded')}</th>
+              <th className="px-4 py-3 text-right">{t('Actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {docs.map((d) => (
-              <tr key={String(d.id)}>
-                <td className="px-4 py-3">
-                  <a
-                    href={String(d.file_path)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-slate-900 underline"
-                  >
-                    {String(d.document_name)}
-                  </a>
-                </td>
-                <td className="px-4 py-3">
-                  <Badge variant={d.visibility === 'CLIENT' ? 'emerald' : 'slate'}>
-                    {String(d.visibility)}
-                  </Badge>
-                </td>
-                <td className="px-4 py-3 text-slate-500">
-                  {formatInTimezone(String(d.uploaded_at), tenant?.timezone)}
-                </td>
-              </tr>
-            ))}
+            {docs.map((d) => {
+              const fileUrl = resolveFileUrl(String(d.file_path)) ?? String(d.file_path);
+              return (
+                <tr key={String(d.id)}>
+                  <td className="px-4 py-3">
+                    <a
+                      href={fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-slate-900 underline"
+                    >
+                      {String(d.document_name)}
+                    </a>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge variant={d.visibility === 'CLIENT' ? 'emerald' : 'slate'}>
+                      {String(d.visibility)}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 text-slate-500">
+                    {formatInTimezone(String(d.uploaded_at), tenant?.timezone)}
+                  </td>
+                  <td className="px-4 py-3 text-right space-x-1">
+                    <a
+                      href={fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      title={t('View')}
+                    >
+                      <Eye className="h-3.5 w-3.5" /> {t('View')}
+                    </a>
+                    <a
+                      href={fileUrl}
+                      download={String(d.document_name)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      title={t('Download')}
+                    >
+                      <Download className="h-3.5 w-3.5" /> {t('Download')}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.delete(`/crm/documents/${d.id}`);
+                          toast(t('Document deleted'), 'success');
+                          load();
+                        } catch (err) {
+                          toast(errorMessage(err, t('Could not delete document')), 'error');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      title={t('Delete')}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> {t('Delete')}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </Card>

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, CreditCard, Eye, Mail, MapPin, Pencil, Phone, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { api, errorMessage } from '../lib/api';
+import { api, errorMessage, resolveFileUrl } from '../lib/api';
 import { PersonDay, statusInfo } from '../lib/attendance';
 import { formatInTimezone } from '../lib/format';
 import { Modal, SkeletonRows } from './ui';
@@ -24,8 +24,21 @@ export function Avatar({ name, photo, className }: {
   photo?: string | null;
   className: string;
 }) {
-  if (photo) {
-    return <img src={photo} alt={name} className={`shrink-0 rounded-full object-cover ${className}`} />;
+  const resolved = resolveFileUrl(photo);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    setFailed(null);
+  }, [resolved]);
+
+  if (resolved && resolved !== failed) {
+    return (
+      <img
+        src={resolved}
+        alt={name}
+        onError={() => setFailed(resolved)}
+        className={`shrink-0 rounded-full object-cover ${className}`}
+      />
+    );
   }
   const initials = name.split(' ').map((word) => word[0]).slice(0, 2).join('').toUpperCase();
   return (
@@ -166,6 +179,107 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
 
   if (canView && !details) return <SkeletonRows rows={6} />;
 
+  const printOnboardingForm = () => {
+    if (!emp) {
+      window.print();
+      return;
+    }
+    const win = window.open('', '_blank', 'width=920,height=1100');
+    if (!win) {
+      window.print();
+      return;
+    }
+    const esc = (v: unknown) =>
+      String(v ?? '—')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const logoSrc = resolveFileUrl(tenant?.logoUrl);
+    const photoSrc = resolveFileUrl(emp.profile_photo ?? day?.profile_photo);
+    const contactsRows =
+      details!.emergencyContacts.length === 0
+        ? `<tr><td colspan="3" style="color:#64748b;text-align:center;padding:8px">None listed</td></tr>`
+        : details!.emergencyContacts
+            .map(
+              (c) =>
+                `<tr><td>${esc(c.contact_name)}</td><td>${esc(c.relationship)}</td><td>${esc(c.phone)}</td></tr>`
+            )
+            .join('');
+
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(name)} - Employee Onboarding Form</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body { margin: 0; color: #0f172a; font-size: 12px; line-height: 1.45; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { max-height: 54px; max-width: 150px; object-fit: contain; }
+    .brand h1 { margin: 0; font-size: 18px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .brand p { margin: 2px 0 0; font-size: 11px; color: #475569; }
+    .meta { text-align: right; }
+    .meta .code { font-family: monospace; font-size: 14px; font-weight: bold; }
+    .meta .date { font-size: 11px; color: #64748b; }
+    .top-grid { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; vertical-align: top; }
+    th, .lbl { background: #f8fafc; font-weight: 700; color: #334155; width: 135px; }
+    .photo-box { width: 112px; height: 134px; border: 1px solid #94a3b8; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #f8fafc; overflow: hidden; }
+    .photo-box img { width: 100%; height: 100%; object-fit: cover; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #334155; margin: 16px 0 6px; }
+    .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 48px; }
+    .sig-line { border-top: 1px solid #0f172a; padding-top: 6px; text-align: center; font-weight: 600; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      ${logoSrc ? `<img src="${esc(logoSrc)}" alt="" />` : ''}
+      <div>
+        <h1>${esc(tenant?.tenantName || 'Company')}</h1>
+        <p>Employee Onboarding &amp; KYC Record Form</p>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="code">${esc(emp.employee_code)}</div>
+      <div class="date">Printed: ${new Date().toLocaleDateString()}</div>
+    </div>
+  </div>
+
+  <div class="top-grid">
+    <table>
+      <tr><td class="lbl">Full Name</td><td>${esc(name)}</td><td class="lbl">Employee Code</td><td>${esc(emp.employee_code)}</td></tr>
+      <tr><td class="lbl">Phone</td><td>${esc(emp.phone)}</td><td class="lbl">Email</td><td>${esc(email)}</td></tr>
+      <tr><td class="lbl">Branch</td><td>${esc(emp.branch_name)}</td><td class="lbl">Department</td><td>${esc(emp.department_name)}</td></tr>
+      <tr><td class="lbl">Designation</td><td>${esc(emp.designation_name)}</td><td class="lbl">Joining Date</td><td>${esc(emp.joining_date?.slice(0, 10))}</td></tr>
+      <tr><td class="lbl">Shift</td><td>${esc(emp.shift_name)}</td><td class="lbl">Manager</td><td>${esc(emp.reporting_manager_name)}</td></tr>
+      <tr><td class="lbl">Aadhaar Number</td><td>${esc(inGroups(ids?.aadhaar ?? emp.aadhaar_masked ?? ''))}</td><td class="lbl">PAN Number</td><td>${esc(ids?.pan ?? emp.pan_masked)}</td></tr>
+      <tr><td class="lbl">Address</td><td colspan="3">${esc(emp.address)}</td></tr>
+    </table>
+    <div class="photo-box">
+      ${photoSrc ? `<img src="${esc(photoSrc)}" alt="" />` : `<span style="font-size:10px;color:#94a3b8;text-align:center;padding:6px">Passport Photo</span>`}
+    </div>
+  </div>
+
+  <h2>Emergency Contacts</h2>
+  <table>
+    <thead><tr><th>Name</th><th>Relationship</th><th>Phone</th></tr></thead>
+    <tbody>${contactsRows}</tbody>
+  </table>
+
+  <div class="sigs">
+    <div class="sig-line">Employee Signature &amp; Date</div>
+    <div class="sig-line">Authorized HR / Admin Signature</div>
+  </div>
+  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
+</body>
+</html>`);
+    win.document.close();
+  };
+
   return (
     <>
     <article className="card overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm print:hidden">
@@ -200,7 +314,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
         </div>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={printOnboardingForm}
           className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 print:hidden"
           title={t('Print Onboarding Form & ID Card')}
         >

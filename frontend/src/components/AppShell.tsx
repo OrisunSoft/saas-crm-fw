@@ -293,11 +293,9 @@ export function AppShell() {
             </button>
 
             {tenant?.logoUrl && (
-              <img
-                src={tenant.logoUrl}
-                alt={tenant.tenantName}
-                className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 object-contain bg-white"
-              />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-0.5">
+                <BrandLogo url={tenant.logoUrl} className="h-full w-full object-contain" />
+              </div>
             )}
 
             {workspaces.length > 0 && (

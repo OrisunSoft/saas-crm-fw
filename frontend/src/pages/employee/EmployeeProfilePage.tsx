@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { api, errorMessage } from '../../lib/api';
+import { api, errorMessage, resolveFileUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { EmployeeCard } from '../../components/EmployeeCard';
@@ -246,7 +246,7 @@ export function EmployeeProfilePage() {
                   <tr key={String(d.id)}>
                     <td className="px-4 py-3">
                       <a
-                        href={String(d.file_path)}
+                        href={resolveFileUrl(String(d.file_path)) ?? String(d.file_path)}
                         target="_blank"
                         rel="noreferrer"
                         className="font-medium text-slate-900 underline"
@@ -270,12 +270,21 @@ export function EmployeeProfilePage() {
                     </td>
                     <td className="px-4 py-3 text-right space-x-1">
                       <a
-                        href={String(d.file_path)}
+                        href={resolveFileUrl(String(d.file_path)) ?? String(d.file_path)}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-block rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                       >
                         {t('View')}
+                      </a>
+                      <a
+                        href={resolveFileUrl(String(d.file_path)) ?? String(d.file_path)}
+                        download={String(d.document_name)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-block rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        {t('Download')}
                       </a>
                       {hasPermission('employee.documents.verify') && (
                         <>

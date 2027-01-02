@@ -1,7 +1,10 @@
+import fs from 'fs/promises';
+import path from 'path';
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { execSql, queryRows, withTransaction } from '../config/db.js';
+import { env } from '../config/env.js';
 import {
   requireAuth,
   requireModule,
@@ -1294,6 +1297,28 @@ router.post(
       ]
     );
     res.status(201).json({ id: result.insertId });
+  }
+);
+
+router.delete(
+  '/documents/:docId',
+  requirePermission('crm.manage'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const tid = req.tenant!.tenantId;
+    const docId = Number(req.params.docId);
+    const [doc] = await queryRows<RowDataPacket[]>(
+      `SELECT id, file_path FROM crm_documents WHERE tenant_id = ? AND id = ?`,
+      [tid, docId]
+    );
+    if (!doc) {
+      res.status(404).json({ error: 'Document not found' });
+      return;
+    }
+    await execSql(`DELETE FROM crm_documents WHERE tenant_id = ? AND id = ?`, [tid, docId]);
+    if (doc.file_path) {
+      await fs.rm(path.join(env.uploadDir, path.basename(String(doc.file_path))), { force: true }).catch(() => {});
+    }
+    res.json({ ok: true });
   }
 );
 

@@ -1,8 +1,28 @@
 import axios from 'axios';
 import { t, tCode } from './i18n';
 
-const apiBase =
-  (import.meta.env.VITE_API_URL ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '') : '') + '/api';
+export const apiOrigin = import.meta.env.VITE_API_URL
+  ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
+  : '';
+
+const apiBase = `${apiOrigin}/api`;
+
+/** Resolves backend-hosted /uploads/... and /api/... URLs across static frontend origins. */
+export function resolveFileUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (
+    url.startsWith('http://') ||
+    url.startsWith('https://') ||
+    url.startsWith('data:') ||
+    url.startsWith('blob:')
+  ) {
+    return url;
+  }
+  if (url.startsWith('/uploads/') || url.startsWith('/api/')) {
+    return `${apiOrigin}${url}`;
+  }
+  return url;
+}
 
 export const api = axios.create({
   baseURL: apiBase,
