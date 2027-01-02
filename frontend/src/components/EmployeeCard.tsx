@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, CreditCard, Eye, Mail, MapPin, Pencil, Phone, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -179,105 +180,13 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
 
   if (canView && !details) return <SkeletonRows rows={6} />;
 
+  const [printPreview, setPrintPreview] = useState(false);
+
   const printOnboardingForm = () => {
-    if (!emp) {
+    setPrintPreview(true);
+    setTimeout(() => {
       window.print();
-      return;
-    }
-    const win = window.open('', '_blank', 'width=920,height=1100');
-    if (!win) {
-      window.print();
-      return;
-    }
-    const esc = (v: unknown) =>
-      String(v ?? '—')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    const logoSrc = resolveFileUrl(tenant?.logoUrl);
-    const photoSrc = resolveFileUrl(emp.profile_photo ?? day?.profile_photo);
-    const contactsRows =
-      details!.emergencyContacts.length === 0
-        ? `<tr><td colspan="3" style="color:#64748b;text-align:center;padding:8px">None listed</td></tr>`
-        : details!.emergencyContacts
-            .map(
-              (c) =>
-                `<tr><td>${esc(c.contact_name)}</td><td>${esc(c.relationship)}</td><td>${esc(c.phone)}</td></tr>`
-            )
-            .join('');
-
-    win.document.write(`<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${esc(name)} - Employee Onboarding Form</title>
-  <style>
-    @page { size: A4; margin: 14mm; }
-    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-    body { margin: 0; color: #0f172a; font-size: 12px; line-height: 1.45; }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand img { max-height: 54px; max-width: 150px; object-fit: contain; }
-    .brand h1 { margin: 0; font-size: 18px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .brand p { margin: 2px 0 0; font-size: 11px; color: #475569; }
-    .meta { text-align: right; }
-    .meta .code { font-family: monospace; font-size: 14px; font-weight: bold; }
-    .meta .date { font-size: 11px; color: #64748b; }
-    .top-grid { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; vertical-align: top; }
-    th, .lbl { background: #f8fafc; font-weight: 700; color: #334155; width: 135px; }
-    .photo-box { width: 112px; height: 134px; border: 1px solid #94a3b8; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #f8fafc; overflow: hidden; }
-    .photo-box img { width: 100%; height: 100%; object-fit: cover; }
-    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #334155; margin: 16px 0 6px; }
-    .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 48px; }
-    .sig-line { border-top: 1px solid #0f172a; padding-top: 6px; text-align: center; font-weight: 600; font-size: 11px; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div class="brand">
-      ${logoSrc ? `<img src="${esc(logoSrc)}" alt="" />` : ''}
-      <div>
-        <h1>${esc(tenant?.tenantName || 'Company')}</h1>
-        <p>Employee Onboarding &amp; KYC Record Form</p>
-      </div>
-    </div>
-    <div class="meta">
-      <div class="code">${esc(emp.employee_code)}</div>
-      <div class="date">Printed: ${new Date().toLocaleDateString()}</div>
-    </div>
-  </div>
-
-  <div class="top-grid">
-    <table>
-      <tr><td class="lbl">Full Name</td><td>${esc(name)}</td><td class="lbl">Employee Code</td><td>${esc(emp.employee_code)}</td></tr>
-      <tr><td class="lbl">Phone</td><td>${esc(emp.phone)}</td><td class="lbl">Email</td><td>${esc(email)}</td></tr>
-      <tr><td class="lbl">Branch</td><td>${esc(emp.branch_name)}</td><td class="lbl">Department</td><td>${esc(emp.department_name)}</td></tr>
-      <tr><td class="lbl">Designation</td><td>${esc(emp.designation_name)}</td><td class="lbl">Joining Date</td><td>${esc(emp.joining_date?.slice(0, 10))}</td></tr>
-      <tr><td class="lbl">Shift</td><td>${esc(emp.shift_name)}</td><td class="lbl">Manager</td><td>${esc(emp.reporting_manager_name)}</td></tr>
-      <tr><td class="lbl">Aadhaar Number</td><td>${esc(inGroups(ids?.aadhaar ?? emp.aadhaar_masked ?? ''))}</td><td class="lbl">PAN Number</td><td>${esc(ids?.pan ?? emp.pan_masked)}</td></tr>
-      <tr><td class="lbl">Address</td><td colspan="3">${esc(emp.address)}</td></tr>
-    </table>
-    <div class="photo-box">
-      ${photoSrc ? `<img src="${esc(photoSrc)}" alt="" />` : `<span style="font-size:10px;color:#94a3b8;text-align:center;padding:6px">Passport Photo</span>`}
-    </div>
-  </div>
-
-  <h2>Emergency Contacts</h2>
-  <table>
-    <thead><tr><th>Name</th><th>Relationship</th><th>Phone</th></tr></thead>
-    <tbody>${contactsRows}</tbody>
-  </table>
-
-  <div class="sigs">
-    <div class="sig-line">Employee Signature &amp; Date</div>
-    <div class="sig-line">Authorized HR / Admin Signature</div>
-  </div>
-  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
-</body>
-</html>`);
-    win.document.close();
+    }, 150);
   };
 
   return (
@@ -523,111 +432,148 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
       </Modal>
     </article>
 
-    {/* Standard Printable Employee Onboarding & KYC Form (shown only on Print) */}
-    {emp && (
-      <section className="hidden print:block bg-white text-slate-900 p-6 text-xs">
-        <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4 mb-5">
-          <div className="flex items-center gap-3">
-            {tenant?.logoUrl && (
-              <img src={tenant.logoUrl} alt={tenant.tenantName} className="h-14 w-auto max-w-[140px] object-contain" />
+    {/* Standard Printable Employee Onboarding & KYC Form Portal (isolated from background page) */}
+    {emp &&
+      typeof document !== 'undefined' &&
+      createPortal(
+        <div
+          id="fw-print-sheet"
+          className={
+            printPreview
+              ? 'fixed inset-0 z-[100] overflow-y-auto bg-slate-900/70 p-4 sm:p-8 print:static print:bg-white print:p-0'
+              : 'hidden print:block'
+          }
+        >
+          <div className="mx-auto max-w-3xl rounded-2xl bg-white p-6 text-xs text-slate-900 shadow-2xl print:max-w-none print:rounded-none print:p-4 print:shadow-none">
+            {printPreview && (
+              <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3 print:hidden">
+                <span className="text-sm font-semibold text-slate-900">{t('Employee Onboarding Form Preview')}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-black"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> {t('Print / Save PDF')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintPreview(false)}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    {t('Close')}
+                  </button>
+                </div>
+              </div>
             )}
-            <div>
-              <h1 className="text-lg font-bold uppercase tracking-wide">{tenant?.tenantName || 'Company'}</h1>
-              <p className="text-[11px] text-slate-600">{t('Employee Onboarding & KYC Record Form')}</p>
+            <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4 mb-5">
+              <div className="flex items-center gap-3">
+                {resolveFileUrl(tenant?.logoUrl) && (
+                  <img
+                    src={resolveFileUrl(tenant?.logoUrl)!}
+                    alt={tenant?.tenantName}
+                    className="h-14 w-auto max-w-[140px] object-contain"
+                  />
+                )}
+                <div>
+                  <h1 className="text-lg font-bold uppercase tracking-wide">{tenant?.tenantName || 'Company'}</h1>
+                  <p className="text-[11px] text-slate-600">{t('Employee Onboarding & KYC Record Form')}</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="font-mono font-bold text-sm">{emp.employee_code}</p>
+                <p className="text-[11px] text-slate-500">{t('Printed')}: {new Date().toLocaleDateString()}</p>
+              </div>
+            </div>
+
+            <div className="flex items-start justify-between gap-6 mb-5">
+              <table className="w-full border-collapse border border-slate-300 text-xs">
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold w-36">{t('Full Name')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{name}</td>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold w-32">{t('Employee Code')}</td>
+                    <td className="border border-slate-300 px-3 py-2 font-mono">{emp.employee_code}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Phone')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{emp.phone || '—'}</td>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Email')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{email || '—'}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Branch')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{emp.branch_name || '—'}</td>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Department')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{emp.department_name || '—'}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Designation')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{emp.designation_name || '—'}</td>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Joining Date')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{emp.joining_date?.slice(0, 10) || '—'}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Shift')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{emp.shift_name || '—'}</td>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Reporting Manager')}</td>
+                    <td className="border border-slate-300 px-3 py-2">{emp.reporting_manager_name || '—'}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Aadhaar Number')}</td>
+                    <td className="border border-slate-300 px-3 py-2 font-mono">{inGroups(ids?.aadhaar ?? emp.aadhaar_masked ?? '') || '—'}</td>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('PAN Number')}</td>
+                    <td className="border border-slate-300 px-3 py-2 font-mono">{ids?.pan ?? emp.pan_masked ?? '—'}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Address')}</td>
+                    <td colSpan={3} className="border border-slate-300 px-3 py-2">{emp.address || '—'}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="shrink-0 w-28 h-32 border border-slate-400 flex items-center justify-center overflow-hidden bg-slate-50">
+                {resolveFileUrl(emp.profile_photo) ? (
+                  <img src={resolveFileUrl(emp.profile_photo)!} alt={name} className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-[10px] text-slate-400 text-center px-2">{t('Passport Photo')}</span>
+                )}
+              </div>
+            </div>
+
+            <h2 className="font-bold uppercase text-[11px] text-slate-700 mb-2">{t('Emergency Contacts')}</h2>
+            <table className="w-full border-collapse border border-slate-300 text-xs mb-8">
+              <thead>
+                <tr className="bg-slate-50">
+                  <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Name')}</th>
+                  <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Relationship')}</th>
+                  <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Phone')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {details!.emergencyContacts.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="border border-slate-300 px-3 py-2 text-slate-400">{t('None listed')}</td>
+                  </tr>
+                ) : (
+                  details!.emergencyContacts.map((c) => (
+                    <tr key={c.id}>
+                      <td className="border border-slate-300 px-3 py-1.5">{c.contact_name}</td>
+                      <td className="border border-slate-300 px-3 py-1.5">{c.relationship}</td>
+                      <td className="border border-slate-300 px-3 py-1.5">{c.phone}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+
+            <div className="grid grid-cols-2 gap-12 pt-10 text-xs">
+              <div className="border-t border-slate-700 pt-2 text-center font-medium">{t('Employee Signature & Date')}</div>
+              <div className="border-t border-slate-700 pt-2 text-center font-medium">{t('Authorized HR / Admin Signature')}</div>
             </div>
           </div>
-          <div className="text-right">
-            <p className="font-mono font-bold text-sm">{emp.employee_code}</p>
-            <p className="text-[11px] text-slate-500">{t('Printed')}: {new Date().toLocaleDateString()}</p>
-          </div>
-        </div>
-
-        <div className="flex items-start justify-between gap-6 mb-5">
-          <table className="w-full border-collapse border border-slate-300 text-xs">
-            <tbody>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold w-40">{t('Full Name')}</td>
-                <td className="border border-slate-300 px-3 py-2">{name}</td>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold w-36">{t('Employee Code')}</td>
-                <td className="border border-slate-300 px-3 py-2 font-mono">{emp.employee_code}</td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Phone')}</td>
-                <td className="border border-slate-300 px-3 py-2">{emp.phone || '—'}</td>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Email')}</td>
-                <td className="border border-slate-300 px-3 py-2">{email || '—'}</td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Branch')}</td>
-                <td className="border border-slate-300 px-3 py-2">{emp.branch_name || '—'}</td>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Department')}</td>
-                <td className="border border-slate-300 px-3 py-2">{emp.department_name || '—'}</td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Designation')}</td>
-                <td className="border border-slate-300 px-3 py-2">{emp.designation_name || '—'}</td>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Joining Date')}</td>
-                <td className="border border-slate-300 px-3 py-2">{emp.joining_date?.slice(0, 10) || '—'}</td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Shift')}</td>
-                <td className="border border-slate-300 px-3 py-2">{emp.shift_name || '—'}</td>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Reporting Manager')}</td>
-                <td className="border border-slate-300 px-3 py-2">{emp.reporting_manager_name || '—'}</td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Aadhaar Number')}</td>
-                <td className="border border-slate-300 px-3 py-2 font-mono">{inGroups(ids?.aadhaar ?? emp.aadhaar_masked ?? '') || '—'}</td>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('PAN Number')}</td>
-                <td className="border border-slate-300 px-3 py-2 font-mono">{ids?.pan ?? emp.pan_masked ?? '—'}</td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Address')}</td>
-                <td colSpan={3} className="border border-slate-300 px-3 py-2">{emp.address || '—'}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div className="shrink-0 w-28 h-32 border border-slate-400 flex items-center justify-center overflow-hidden bg-slate-50">
-            {emp.profile_photo ? (
-              <img src={emp.profile_photo} alt={name} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-[10px] text-slate-400 text-center px-2">{t('Passport Photo')}</span>
-            )}
-          </div>
-        </div>
-
-        <h2 className="font-bold uppercase text-[11px] text-slate-700 mb-2">{t('Emergency Contacts')}</h2>
-        <table className="w-full border-collapse border border-slate-300 text-xs mb-8">
-          <thead>
-            <tr className="bg-slate-50">
-              <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Name')}</th>
-              <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Relationship')}</th>
-              <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Phone')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {details!.emergencyContacts.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="border border-slate-300 px-3 py-2 text-slate-400">{t('None listed')}</td>
-              </tr>
-            ) : (
-              details!.emergencyContacts.map((c) => (
-                <tr key={c.id}>
-                  <td className="border border-slate-300 px-3 py-1.5">{c.contact_name}</td>
-                  <td className="border border-slate-300 px-3 py-1.5">{c.relationship}</td>
-                  <td className="border border-slate-300 px-3 py-1.5">{c.phone}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-
-        <div className="grid grid-cols-2 gap-12 pt-10 text-xs">
-          <div className="border-t border-slate-700 pt-2 text-center font-medium">{t('Employee Signature & Date')}</div>
-          <div className="border-t border-slate-700 pt-2 text-center font-medium">{t('Authorized HR / Admin Signature')}</div>
-        </div>
-      </section>
-    )}
+        </div>,
+        document.body
+      )}
     </>
   );
 }
