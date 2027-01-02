@@ -879,6 +879,164 @@ router.post('/proposals', requirePermission('crm.manage'), async (req: Authentic
   res.status(201).json({ id: proposalId });
 });
 
+router.patch('/proposals/:id', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  const tid = req.tenant!.tenantId;
+  const pid = Number(req.params.id);
+  const schema = z.object({
+    dealId: z.number().int().positive().optional(),
+    clientId: z.number().int().positive().optional(),
+    proposalNumber: z.string().min(1).max(50).optional(),
+    title: z.string().min(1).max(200).optional(),
+    description: z.string().nullable().optional(),
+    taxAmount: z.number().min(0).optional(),
+    discountAmount: z.number().min(0).optional(),
+    validUntil: z.string().nullable().optional(),
+    termsConditions: z.string().nullable().optional(),
+    status: z.enum(['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED']).optional(),
+    items: z
+      .array(
+        z.object({
+          serviceName: z.string().min(1),
+          description: z.string().optional(),
+          quantity: z.number().positive(),
+          unitPrice: z.number().min(0),
+        })
+      )
+      .min(1)
+      .optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const [existing] = await queryRows<RowDataPacket[]>(
+    `SELECT * FROM crm_proposals WHERE tenant_id = ? AND id = ? LIMIT 1`,
+    [tid, pid]
+  );
+  if (!existing) {
+    res.status(404).json({ error: 'Proposal not found' });
+    return;
+  }
+
+  await withTransaction(async (conn) => {
+    const subtotal = d.items
+      ? d.items.reduce((acc, it) => acc + it.quantity * it.unitPrice, 0)
+      : Number(existing.total_amount);
+    const tax = d.taxAmount !== undefined ? d.taxAmount : Number(existing.tax_amount);
+    const discount = d.discountAmount !== undefined ? d.discountAmount : Number(existing.discount_amount);
+    const finalAmount = Math.max(0, subtotal + tax - discount);
+
+    await conn.execute(
+      `UPDATE crm_proposals
+       SET deal_id = COALESCE(?, deal_id),
+           client_id = COALESCE(?, client_id),
+           proposal_number = COALESCE(?, proposal_number),
+           title = COALESCE(?, title),
+           description = COALESCE(?, description),
+           total_amount = ?,
+           tax_amount = ?,
+           discount_amount = ?,
+           final_amount = ?,
+           valid_until = COALESCE(?, valid_until),
+           terms_conditions = COALESCE(?, terms_conditions),
+           status = COALESCE(?, status)
+       WHERE tenant_id = ? AND id = ?`,
+      [
+        d.dealId ?? null,
+        d.clientId ?? null,
+        d.proposalNumber ?? null,
+        d.title ?? null,
+        d.description === undefined ? null : d.description,
+        subtotal,
+        tax,
+        discount,
+        finalAmount,
+        d.validUntil === undefined ? null : d.validUntil,
+        d.termsConditions === undefined ? null : d.termsConditions,
+        d.status ?? null,
+        tid,
+        pid,
+      ]
+    );
+
+    if (d.items) {
+      await conn.execute(`DELETE FROM crm_proposal_items WHERE tenant_id = ? AND proposal_id = ?`, [tid, pid]);
+      for (const it of d.items) {
+        await conn.execute(
+          `INSERT INTO crm_proposal_items (tenant_id, proposal_id, service_name, description, quantity, unit_price)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [tid, pid, it.serviceName, it.description ?? null, it.quantity, it.unitPrice]
+        );
+      }
+    }
+  });
+
+  res.json({ ok: true });
+});
+
+router.post('/proposals/:id/convert-to-invoice', requirePermission('crm.billing', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  const tid = req.tenant!.tenantId;
+  const pid = Number(req.params.id);
+  const [prop] = await queryRows<RowDataPacket[]>(
+    `SELECT * FROM crm_proposals WHERE tenant_id = ? AND id = ? LIMIT 1`,
+    [tid, pid]
+  );
+  if (!prop) {
+    res.status(404).json({ error: 'Proposal not found' });
+    return;
+  }
+  const propItems = await queryRows<RowDataPacket[]>(
+    `SELECT * FROM crm_proposal_items WHERE tenant_id = ? AND proposal_id = ?`,
+    [tid, pid]
+  );
+  if (!propItems.length) {
+    res.status(400).json({ error: 'Proposal has no line items to convert' });
+    return;
+  }
+
+  const invNumber = `INV-${Date.now().toString().slice(-6)}`;
+  const issueDate = new Date().toISOString().slice(0, 10);
+  const subtotal = propItems.reduce((acc, it) => acc + Number(it.quantity) * Number(it.unit_price), 0);
+  const tax = Number(prop.tax_amount || 0);
+  const discount = Number(prop.discount_amount || 0);
+  const total = Math.max(0, subtotal + tax - discount);
+
+  const invoiceId = await withTransaction(async (conn) => {
+    const [iRes] = await conn.execute<ResultSetHeader>(
+      `INSERT INTO crm_invoices
+       (tenant_id, client_id, invoice_number, issue_date, subtotal, tax_amount, discount_amount, total_amount, status, notes, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SENT', ?, ?)`,
+      [
+        tid,
+        prop.client_id,
+        invNumber,
+        issueDate,
+        subtotal,
+        tax,
+        discount,
+        total,
+        prop.description || `Converted from Quotation #${prop.proposal_number} (${prop.title}).`,
+        req.user!.id,
+      ]
+    );
+    const iid = iRes.insertId;
+    for (const it of propItems) {
+      const desc = it.description ? `${it.service_name} — ${it.description}` : String(it.service_name);
+      await conn.execute(
+        `INSERT INTO crm_invoice_items (tenant_id, invoice_id, item_description, quantity, unit_price)
+         VALUES (?, ?, ?, ?, ?)`,
+        [tid, iid, desc, Number(it.quantity), Number(it.unit_price)]
+      );
+    }
+    await conn.execute(`UPDATE crm_proposals SET status = 'ACCEPTED' WHERE tenant_id = ? AND id = ?`, [tid, pid]);
+    return iid;
+  });
+
+  res.status(201).json({ id: invoiceId, invoiceNumber: invNumber });
+});
+
 // ===================== PROJECTS & TASKS =====================
 router.get('/projects', requirePermission('crm.view'), async (req: AuthenticatedRequest, res: Response) => {
   const rows = await queryRows<RowDataPacket[]>(

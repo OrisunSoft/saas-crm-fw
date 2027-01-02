@@ -1,19 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../../lib/api';
+import { useNavigate } from 'react-router-dom';
+import { api, errorMessage, resolveFileUrl } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Card, Modal, PageHeader } from '../../components/ui';
 import { formatCurrencyINR } from '../../lib/format';
-import { Plus, Printer } from 'lucide-react';
+import { ArrowRightLeft, Pencil, Plus, Printer } from 'lucide-react';
 import { t, tCode } from '../../lib/i18n';
 
+const DEFAULT_QUOTE_PHRASE =
+  'Dear Valued Client, thank you for the opportunity. Please find below our itemized quotation for your review and approval.';
+
 export function CrmProposalsPage() {
+  const navigate = useNavigate();
+  const { tenant } = useAuth();
   const { toast } = useToast();
   const [tab, setTab] = useState<'proposals' | 'services'>('proposals');
   const [proposals, setProposals] = useState<Record<string, unknown>[]>([]);
   const [services, setServices] = useState<Record<string, unknown>[]>([]);
   const [deals, setDeals] = useState<Record<string, unknown>[]>([]);
   const [clients, setClients] = useState<Record<string, unknown>[]>([]);
+  const [biz, setBiz] = useState<Record<string, unknown> | null>(null);
   const [printProposal, setPrintProposal] = useState<Record<string, unknown> | null>(null);
+  const [editingPropId, setEditingPropId] = useState<number | null>(null);
 
   const [svcOpen, setSvcOpen] = useState(false);
   const [svcForm, setSvcForm] = useState({
@@ -23,28 +32,34 @@ export function CrmProposalsPage() {
     billingType: 'ONE_TIME',
   });
 
-  const [propOpen, setPropOpen] = useState(false);
-  const [propForm, setPropForm] = useState({
+  const emptyPropForm = () => ({
     dealId: '',
     clientId: '',
-    proposalNumber: `PROP-${Date.now().toString().slice(-5)}`,
+    proposalNumber: `QUO-${Date.now().toString().slice(-5)}`,
     title: '',
+    description: DEFAULT_QUOTE_PHRASE,
+    termsConditions: '1. 50% advance upon approval, 50% on delivery.\n2. Quotation valid for 15 days.',
+    validUntil: '',
     taxAmount: 0,
     discountAmount: 0,
-    items: [{ serviceName: '', quantity: 1, unitPrice: 0 }],
+    items: [{ serviceName: '', description: '', quantity: 1, unitPrice: 0 }],
   });
+  const [propOpen, setPropOpen] = useState(false);
+  const [propForm, setPropForm] = useState(emptyPropForm);
 
   const load = async () => {
-    const [p, s, d, c] = await Promise.all([
+    const [p, s, d, c, b] = await Promise.all([
       api.get('/crm/proposals'),
       api.get('/crm/services'),
       api.get('/crm/deals'),
       api.get('/crm/clients'),
+      api.get('/business').catch(() => ({ data: null })),
     ]);
     setProposals(p.data);
     setServices(s.data);
     setDeals(d.data);
     setClients(c.data);
+    if (b?.data) setBiz(b.data);
   };
 
   useEffect(() => {
@@ -56,70 +71,109 @@ export function CrmProposalsPage() {
 
   if (printProposal) {
     const items = (printProposal.items as Record<string, unknown>[]) || [];
+    const logoSrc = resolveFileUrl((biz?.logo_url as string) || tenant?.logoUrl);
     return (
-      <div className="bg-white p-8 max-w-3xl mx-auto border border-slate-200 rounded-xl">
-        <div className="flex justify-between items-start mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">PROPOSAL</h1>
-            <p className="text-xs text-slate-500">#{String(printProposal.proposal_number)}</p>
+      <div className="bg-white p-8 max-w-3xl mx-auto border border-slate-200 rounded-xl shadow-sm">
+        <div className="flex justify-between items-start border-b-2 border-slate-900 pb-5 mb-6">
+          <div className="flex items-start gap-3.5">
+            {logoSrc && (
+              <img src={logoSrc} alt={tenant?.tenantName} className="h-14 w-auto max-w-[150px] object-contain" />
+            )}
+            <div className="text-xs">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">QUOTATION / PROPOSAL</h1>
+              <p className="font-semibold text-slate-900 mt-0.5">
+                {String(biz?.legal_name || tenant?.tenantName || '')}
+              </p>
+              <p className="text-[11px] text-slate-500 font-mono">Quotation #{String(printProposal.proposal_number)}</p>
+              {Boolean(biz?.gstin || biz?.pan) && (
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  {biz?.gstin ? `GSTIN: ${String(biz.gstin)}` : ''}
+                  {biz?.gstin && biz?.pan ? ' · ' : ''}
+                  {biz?.pan ? `PAN: ${String(biz.pan)}` : ''}
+                </p>
+              )}
+              {Boolean(biz?.phone || biz?.email) && (
+                <p className="text-[11px] text-slate-600">
+                  {[biz?.phone, biz?.email, biz?.website].filter(Boolean).map(String).join(' · ')}
+                </p>
+              )}
+              {Boolean(biz?.address) && <p className="text-[11px] text-slate-500">{String(biz?.address)}</p>}
+            </div>
           </div>
           <div className="flex gap-2 no-print">
             <button
               onClick={() => window.print()}
-              className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs"
+              className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium"
             >
               Print / Save PDF
             </button>
             <button
               onClick={() => setPrintProposal(null)}
-              className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs"
+              className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium"
             >
               Back
             </button>
           </div>
         </div>
-        <div className="mb-6 text-xs">
-          <p className="font-semibold text-slate-900">{String(printProposal.title)}</p>
-          <p className="text-slate-600">Client: {String(printProposal.client_name)}</p>
+        <div className="mb-5 text-xs space-y-1">
+          <p className="font-semibold text-sm text-slate-900">{String(printProposal.title)}</p>
+          <p className="text-slate-600">Prepared For: <strong>{String(printProposal.client_name)}</strong></p>
+          {Boolean(printProposal.valid_until) && (
+            <p className="text-slate-500">Valid Until: {String(printProposal.valid_until).slice(0, 10)}</p>
+          )}
+        </div>
+        <div className="mb-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 leading-relaxed">
+          {String(printProposal.description || DEFAULT_QUOTE_PHRASE)}
         </div>
         <table className="w-full text-left text-xs border-collapse mb-6">
           <thead>
-            <tr className="border-b border-slate-300 text-slate-500">
-              <th className="py-2">Service</th>
-              <th className="py-2 text-right">Qty</th>
-              <th className="py-2 text-right">Unit Price</th>
-              <th className="py-2 text-right">Total</th>
+            <tr className="bg-slate-900 text-white">
+              <th className="py-2.5 px-3 rounded-tl-lg">#</th>
+              <th className="py-2.5 px-3">Service &amp; Description</th>
+              <th className="py-2.5 px-3 text-right">Qty</th>
+              <th className="py-2.5 px-3 text-right">Unit Price</th>
+              <th className="py-2.5 px-3 text-right rounded-tr-lg">Total</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {items.map((it) => (
+          <tbody className="divide-y divide-slate-200 border-b border-slate-200">
+            {items.map((it, idx) => (
               <tr key={String(it.id)}>
-                <td className="py-2 font-medium">{String(it.service_name)}</td>
-                <td className="py-2 text-right">{String(it.quantity)}</td>
-                <td className="py-2 text-right">{formatCurrencyINR(Number(it.unit_price))}</td>
-                <td className="py-2 text-right">{formatCurrencyINR(Number(it.total_price))}</td>
+                <td className="py-2.5 px-3 text-slate-500">{idx + 1}</td>
+                <td className="py-2.5 px-3">
+                  <p className="font-medium text-slate-900">{String(it.service_name)}</p>
+                  {Boolean(it.description) && <p className="text-[11px] text-slate-500">{String(it.description)}</p>}
+                </td>
+                <td className="py-2.5 px-3 text-right">{String(it.quantity)}</td>
+                <td className="py-2.5 px-3 text-right">{formatCurrencyINR(Number(it.unit_price))}</td>
+                <td className="py-2.5 px-3 text-right font-semibold">{formatCurrencyINR(Number(it.total_price))}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <div className="ml-auto w-64 text-xs space-y-1">
+        <div className="ml-auto w-72 text-xs space-y-1.5 mb-6">
           <div className="flex justify-between">
-            <span>Subtotal</span>
+            <span className="text-slate-600">Subtotal</span>
             <span>{formatCurrencyINR(Number(printProposal.total_amount))}</span>
           </div>
           <div className="flex justify-between">
-            <span>Tax (GST)</span>
+            <span className="text-slate-600">Tax (GST)</span>
             <span>{formatCurrencyINR(Number(printProposal.tax_amount))}</span>
           </div>
           <div className="flex justify-between">
-            <span>Discount</span>
+            <span className="text-slate-600">Discount</span>
             <span>-{formatCurrencyINR(Number(printProposal.discount_amount))}</span>
           </div>
-          <div className="flex justify-between font-bold text-sm pt-2 border-t border-slate-200">
+          <div className="flex justify-between font-bold text-sm pt-2 border-t-2 border-slate-900">
             <span>Final Amount</span>
             <span>{formatCurrencyINR(Number(printProposal.final_amount))}</span>
           </div>
         </div>
+        {Boolean(printProposal.terms_conditions) && (
+          <div className="border-t border-slate-200 pt-4 text-xs text-slate-600 whitespace-pre-line">
+            <p className="font-semibold text-slate-800 mb-1">Terms &amp; Conditions</p>
+            {String(printProposal.terms_conditions)}
+          </div>
+        )}
       </div>
     );
   }
@@ -138,10 +192,14 @@ export function CrmProposalsPage() {
               {t('+ Add Service')}
             </button>
             <button
-              onClick={() => setPropOpen(true)}
+              onClick={() => {
+                setEditingPropId(null);
+                setPropForm(emptyPropForm());
+                setPropOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium"
             >
-              <Plus className="w-4 h-4" /> {t('New Proposal')}
+              <Plus className="w-4 h-4" /> {t('New Quotation')}
             </button>
           </div>
         }
@@ -175,7 +233,7 @@ export function CrmProposalsPage() {
                 <th className="px-4 py-3">{t('Title & Client')}</th>
                 <th className="px-4 py-3">{t('Final Amount')}</th>
                 <th className="px-4 py-3">{t('Status')}</th>
-                <th className="px-4 py-3 text-right">{t('PDF')}</th>
+                <th className="px-4 py-3 text-right">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -188,15 +246,64 @@ export function CrmProposalsPage() {
                   </td>
                   <td className="px-4 py-3 font-semibold">{formatCurrencyINR(Number(p.final_amount))}</td>
                   <td className="px-4 py-3">
-                    <Badge variant="blue">{String(p.status)}</Badge>
+                    <Badge variant={p.status === 'ACCEPTED' ? 'emerald' : 'blue'}>{String(p.status)}</Badge>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => setPrintProposal(p)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-200 rounded-md hover:bg-slate-50"
-                    >
-                      <Printer className="w-3.5 h-3.5" /> {t('Print PDF')}
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const rawItems = (p.items as Record<string, unknown>[]) || [];
+                          setEditingPropId(Number(p.id));
+                          setPropForm({
+                            dealId: String(p.deal_id || ''),
+                            clientId: String(p.client_id || ''),
+                            proposalNumber: String(p.proposal_number || ''),
+                            title: String(p.title || ''),
+                            description: String(p.description || DEFAULT_QUOTE_PHRASE),
+                            termsConditions: String(p.terms_conditions || ''),
+                            validUntil: p.valid_until ? String(p.valid_until).slice(0, 10) : '',
+                            taxAmount: Number(p.tax_amount || 0),
+                            discountAmount: Number(p.discount_amount || 0),
+                            items: rawItems.length
+                              ? rawItems.map((it) => ({
+                                  serviceName: String(it.service_name || ''),
+                                  description: String(it.description || ''),
+                                  quantity: Number(it.quantity || 1),
+                                  unitPrice: Number(it.unit_price || 0),
+                                }))
+                              : [{ serviceName: '', description: '', quantity: 1, unitPrice: 0 }],
+                          });
+                          setPropOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil className="w-3 h-3" /> {t('Edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await api.post(`/crm/proposals/${p.id}/convert-to-invoice`);
+                            toast(`Converted to Invoice #${res.data.invoiceNumber}`, 'success');
+                            load();
+                            navigate('/crm/invoices');
+                          } catch (err) {
+                            toast(errorMessage(err, 'Could not convert to invoice'), 'error');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+                      >
+                        <ArrowRightLeft className="w-3 h-3" /> {t('Convert to Invoice')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPrintProposal(p)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Printer className="w-3 h-3" /> {t('PDF')}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -278,17 +385,33 @@ export function CrmProposalsPage() {
         </form>
       </Modal>
 
-      <Modal open={propOpen} onClose={() => setPropOpen(false)} title={t('Create Proposal')} maxWidth="max-w-2xl">
+      <Modal
+        open={propOpen}
+        onClose={() => {
+          setPropOpen(false);
+          setEditingPropId(null);
+        }}
+        title={editingPropId ? t('Edit Quotation / Proposal') : t('Create Quotation / Proposal')}
+        maxWidth="max-w-2xl"
+      >
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await api.post('/crm/proposals', {
+            const payload = {
               ...propForm,
               dealId: Number(propForm.dealId),
               clientId: Number(propForm.clientId),
-            });
-            toast(t('Proposal created'), 'success');
+              validUntil: propForm.validUntil || null,
+            };
+            if (editingPropId) {
+              await api.patch(`/crm/proposals/${editingPropId}`, payload);
+              toast(t('Quotation updated'), 'success');
+            } else {
+              await api.post('/crm/proposals', payload);
+              toast(t('Quotation created'), 'success');
+            }
             setPropOpen(false);
+            setEditingPropId(null);
             load();
           }}
           className="space-y-3 text-xs"
@@ -333,8 +456,20 @@ export function CrmProposalsPage() {
               required
               value={propForm.title}
               onChange={(e) => setPropForm({ ...propForm, title: e.target.value })}
-              placeholder={t('Proposal Title')}
+              placeholder={t('Quotation Title')}
               className="border border-slate-200 rounded-lg px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">
+              {t('Opening Phrase / Description (Shown on PDF before price table)')}
+            </label>
+            <textarea
+              rows={2}
+              value={propForm.description}
+              onChange={(e) => setPropForm({ ...propForm, description: e.target.value })}
+              placeholder={DEFAULT_QUOTE_PHRASE}
+              className="w-full border border-slate-200 rounded-lg px-3 py-2"
             />
           </div>
           <div className="space-y-2 border-t border-b border-slate-200 py-3">
@@ -345,7 +480,7 @@ export function CrmProposalsPage() {
                 onClick={() =>
                   setPropForm({
                     ...propForm,
-                    items: [...propForm.items, { serviceName: '', quantity: 1, unitPrice: 0 }],
+                    items: [...propForm.items, { serviceName: '', description: '', quantity: 1, unitPrice: 0 }],
                   })
                 }
                 className="text-slate-900 underline font-medium"
@@ -354,7 +489,7 @@ export function CrmProposalsPage() {
               </button>
             </div>
             {propForm.items.map((it, idx) => (
-              <div key={idx} className="grid grid-cols-4 gap-2">
+              <div key={idx} className="grid grid-cols-6 gap-2">
                 <input
                   required
                   value={it.serviceName}
@@ -364,6 +499,16 @@ export function CrmProposalsPage() {
                     setPropForm({ ...propForm, items: copy });
                   }}
                   placeholder={t('Service')}
+                  className="col-span-2 border border-slate-200 rounded px-2 py-1.5"
+                />
+                <input
+                  value={it.description}
+                  onChange={(e) => {
+                    const copy = [...propForm.items];
+                    copy[idx].description = e.target.value;
+                    setPropForm({ ...propForm, items: copy });
+                  }}
+                  placeholder={t('Item description')}
                   className="col-span-2 border border-slate-200 rounded px-2 py-1.5"
                 />
                 <input
@@ -413,7 +558,7 @@ export function CrmProposalsPage() {
               {t('Cancel')}
             </button>
             <button type="submit" className="px-4 py-2 bg-slate-900 text-white rounded-lg font-medium">
-              {t('Create Proposal')}
+              {editingPropId ? t('Save Changes') : t('Create Quotation')}
             </button>
           </div>
         </form>

@@ -1,16 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../../lib/api';
+import { api, resolveFileUrl } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Card, Modal, PageHeader } from '../../components/ui';
-import { formatCurrencyINR } from '../../lib/format';
+import { formatCurrencyINR, formatInTimezone } from '../../lib/format';
 import { CreditCard, Plus, Printer } from 'lucide-react';
 import { ExportButtons } from '../../components/ExportButtons';
 import { t, tCode } from '../../lib/i18n';
 
+const DEFAULT_INVOICE_PHRASE =
+  'Thank you for choosing us. Please find below the itemized tax invoice for the services and deliverables provided.';
+
 export function CrmInvoicesPage() {
+  const { tenant } = useAuth();
   const { toast } = useToast();
   const [invoices, setInvoices] = useState<Record<string, unknown>[]>([]);
   const [clients, setClients] = useState<Record<string, unknown>[]>([]);
+  const [biz, setBiz] = useState<Record<string, unknown> | null>(null);
   const [printInv, setPrintInv] = useState<Record<string, unknown> | null>(null);
 
   const [invOpen, setInvOpen] = useState(false);
@@ -21,6 +27,7 @@ export function CrmInvoicesPage() {
     dueDate: '',
     taxAmount: 0,
     discountAmount: 0,
+    notes: DEFAULT_INVOICE_PHRASE,
     items: [{ itemDescription: '', quantity: 1, unitPrice: 0 }],
   });
 
@@ -32,9 +39,14 @@ export function CrmInvoicesPage() {
   });
 
   const load = async () => {
-    const [i, c] = await Promise.all([api.get('/crm/invoices'), api.get('/crm/clients')]);
+    const [i, c, b] = await Promise.all([
+      api.get('/crm/invoices'),
+      api.get('/crm/clients'),
+      api.get('/business').catch(() => ({ data: null })),
+    ]);
     setInvoices(i.data);
     setClients(c.data);
+    if (b?.data) setBiz(b.data);
   };
 
   useEffect(() => {
@@ -43,71 +55,162 @@ export function CrmInvoicesPage() {
 
   if (printInv) {
     const items = (printInv.items as Record<string, unknown>[]) || [];
+    const payments = (printInv.payments as Record<string, unknown>[]) || [];
+    const logoSrc = resolveFileUrl((biz?.logo_url as string) || tenant?.logoUrl);
+    const balance = Number(printInv.balance_due || 0);
+    const isSettled = printInv.status === 'PAID' || balance <= 0;
     return (
-      <div className="bg-white p-8 max-w-3xl mx-auto border border-slate-200 rounded-xl">
-        <div className="flex justify-between items-start mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">TAX INVOICE</h1>
-            <p className="text-xs text-slate-500">#{String(printInv.invoice_number)}</p>
+      <div className="bg-white p-8 max-w-3xl mx-auto border border-slate-200 rounded-xl shadow-sm">
+        <div className="flex justify-between items-start border-b-2 border-slate-900 pb-5 mb-6">
+          <div className="flex items-start gap-3.5">
+            {logoSrc && (
+              <img src={logoSrc} alt={tenant?.tenantName} className="h-14 w-auto max-w-[150px] object-contain" />
+            )}
+            <div className="text-xs">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">TAX INVOICE</h1>
+              <p className="font-semibold text-slate-900 mt-0.5">
+                {String(biz?.legal_name || tenant?.tenantName || '')}
+              </p>
+              <p className="text-[11px] text-slate-500 font-mono">Invoice #{String(printInv.invoice_number)}</p>
+              {Boolean(biz?.gstin || biz?.pan) && (
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  {biz?.gstin ? `GSTIN: ${String(biz.gstin)}` : ''}
+                  {biz?.gstin && biz?.pan ? ' · ' : ''}
+                  {biz?.pan ? `PAN: ${String(biz.pan)}` : ''}
+                </p>
+              )}
+              {Boolean(biz?.phone || biz?.email) && (
+                <p className="text-[11px] text-slate-600">
+                  {[biz?.phone, biz?.email, biz?.website].filter(Boolean).map(String).join(' · ')}
+                </p>
+              )}
+              {Boolean(biz?.address) && <p className="text-[11px] text-slate-500">{String(biz?.address)}</p>}
+            </div>
           </div>
-          <div className="flex gap-2 no-print">
-            <button
-              onClick={() => window.print()}
-              className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs"
-            >
-              Print / Save PDF
-            </button>
-            <button
-              onClick={() => setPrintInv(null)}
-              className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs"
-            >
-              Back
-            </button>
+          <div className="flex flex-col items-end gap-2">
+            <Badge variant={isSettled ? 'emerald' : Number(printInv.amount_paid) > 0 ? 'blue' : 'amber'}>
+              {isSettled ? 'SETTLED / PAID IN FULL' : Number(printInv.amount_paid) > 0 ? 'PARTIALLY PAID' : 'PAYMENT DUE'}
+            </Badge>
+            <div className="flex gap-2 no-print">
+              <button
+                onClick={() => window.print()}
+                className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium"
+              >
+                Print / Save PDF
+              </button>
+              <button
+                onClick={() => setPrintInv(null)}
+                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium"
+              >
+                Back
+              </button>
+            </div>
           </div>
         </div>
-        <div className="mb-6 text-xs space-y-1">
-          <p className="font-semibold text-slate-900">Billed To: {String(printInv.client_name)}</p>
-          {Boolean(printInv.client_gst) && <p>GSTIN: {String(printInv.client_gst)}</p>}
-          {Boolean(printInv.billing_address) && <p>{String(printInv.billing_address)}</p>}
-          <p>Issue Date: {String(printInv.issue_date).slice(0, 10)}</p>
+
+        <div className="grid sm:grid-cols-2 gap-4 mb-5 text-xs">
+          <div className="space-y-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Billed To</p>
+            <p className="font-semibold text-sm text-slate-900">{String(printInv.client_name)}</p>
+            {Boolean(printInv.client_gst) && <p>GSTIN: {String(printInv.client_gst)}</p>}
+            {Boolean(printInv.billing_address) && <p className="text-slate-600">{String(printInv.billing_address)}</p>}
+          </div>
+          <div className="sm:text-right space-y-1">
+            <p>Issue Date: <span className="font-medium">{String(printInv.issue_date).slice(0, 10)}</span></p>
+            {Boolean(printInv.due_date) && (
+              <p>Due Date: <span className="font-medium">{String(printInv.due_date).slice(0, 10)}</span></p>
+            )}
+          </div>
         </div>
+
+        {/* Starting Phrase / Description before price table */}
+        <div className="mb-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 leading-relaxed">
+          {String(printInv.notes || DEFAULT_INVOICE_PHRASE)}
+        </div>
+
         <table className="w-full text-left text-xs border-collapse mb-6">
           <thead>
-            <tr className="border-b border-slate-300 text-slate-500">
-              <th className="py-2">Description</th>
-              <th className="py-2 text-right">Qty</th>
-              <th className="py-2 text-right">Rate</th>
-              <th className="py-2 text-right">Amount</th>
+            <tr className="bg-slate-900 text-white">
+              <th className="py-2.5 px-3 rounded-tl-lg">#</th>
+              <th className="py-2.5 px-3">Item &amp; Description</th>
+              <th className="py-2.5 px-3 text-right">Qty</th>
+              <th className="py-2.5 px-3 text-right">Rate</th>
+              <th className="py-2.5 px-3 text-right rounded-tr-lg">Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {items.map((it) => (
+          <tbody className="divide-y divide-slate-200 border-b border-slate-200">
+            {items.map((it, idx) => (
               <tr key={String(it.id)}>
-                <td className="py-2 font-medium">{String(it.item_description)}</td>
-                <td className="py-2 text-right">{String(it.quantity)}</td>
-                <td className="py-2 text-right">{formatCurrencyINR(Number(it.unit_price))}</td>
-                <td className="py-2 text-right">{formatCurrencyINR(Number(it.total_price))}</td>
+                <td className="py-2.5 px-3 text-slate-500">{idx + 1}</td>
+                <td className="py-2.5 px-3 font-medium text-slate-900">{String(it.item_description)}</td>
+                <td className="py-2.5 px-3 text-right">{String(it.quantity)}</td>
+                <td className="py-2.5 px-3 text-right">{formatCurrencyINR(Number(it.unit_price))}</td>
+                <td className="py-2.5 px-3 text-right font-semibold">{formatCurrencyINR(Number(it.total_price))}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <div className="ml-auto w-64 text-xs space-y-1">
+
+        <div className="ml-auto w-72 text-xs space-y-1.5 mb-6">
           <div className="flex justify-between">
-            <span>Subtotal</span>
+            <span className="text-slate-600">Subtotal</span>
             <span>{formatCurrencyINR(Number(printInv.subtotal))}</span>
           </div>
           <div className="flex justify-between">
-            <span>GST</span>
+            <span className="text-slate-600">GST / Tax</span>
             <span>{formatCurrencyINR(Number(printInv.tax_amount))}</span>
           </div>
-          <div className="flex justify-between">
-            <span>Paid</span>
+          {Number(printInv.discount_amount || 0) > 0 && (
+            <div className="flex justify-between text-emerald-700">
+              <span>Discount</span>
+              <span>-{formatCurrencyINR(Number(printInv.discount_amount))}</span>
+            </div>
+          )}
+          <div className="flex justify-between font-semibold border-t border-slate-200 pt-1.5">
+            <span>Invoice Total</span>
+            <span>{formatCurrencyINR(Number(printInv.total_amount))}</span>
+          </div>
+          <div className="flex justify-between text-emerald-700">
+            <span>Total Paid (Part / Full)</span>
             <span>{formatCurrencyINR(Number(printInv.amount_paid))}</span>
           </div>
-          <div className="flex justify-between font-bold text-sm pt-2 border-t border-slate-200">
+          <div className="flex justify-between font-bold text-sm pt-2 border-t-2 border-slate-900">
             <span>Balance Due</span>
-            <span>{formatCurrencyINR(Number(printInv.balance_due))}</span>
+            <span>{formatCurrencyINR(balance)}</span>
           </div>
+        </div>
+
+        {/* Part-Payment & Settlement Ledger */}
+        <div className="border-t border-slate-200 pt-4">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+            Payment &amp; Settlement History
+          </h3>
+          {payments.length === 0 ? (
+            <p className="text-xs text-slate-400">No payments recorded yet.</p>
+          ) : (
+            <table className="w-full text-left text-[11px] border border-slate-200">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <th className="py-1.5 px-2.5">Date</th>
+                  <th className="py-1.5 px-2.5">Method</th>
+                  <th className="py-1.5 px-2.5">Reference / UTR</th>
+                  <th className="py-1.5 px-2.5 text-right">Amount Paid</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <tr key={String(p.id)}>
+                    <td className="py-1.5 px-2.5">{formatInTimezone(String(p.payment_date), tenant?.timezone)}</td>
+                    <td className="py-1.5 px-2.5">{String(p.payment_method)}</td>
+                    <td className="py-1.5 px-2.5 font-mono">{String(p.transaction_id || p.payment_reference || '—')}</td>
+                    <td className="py-1.5 px-2.5 text-right font-semibold text-emerald-700">
+                      {formatCurrencyINR(Number(p.amount))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
     );
@@ -260,6 +363,18 @@ export function CrmInvoicesPage() {
               className="border border-slate-200 rounded-lg px-3 py-2"
             />
           </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">
+              {t('Opening Phrase / Description (Shown on PDF before price table)')}
+            </label>
+            <textarea
+              rows={2}
+              value={invForm.notes}
+              onChange={(e) => setInvForm({ ...invForm, notes: e.target.value })}
+              placeholder={DEFAULT_INVOICE_PHRASE}
+              className="w-full border border-slate-200 rounded-lg px-3 py-2"
+            />
+          </div>
           <div className="space-y-2 border-t border-b border-slate-200 py-3">
             <div className="flex justify-between">
               <span className="font-semibold">{t('Line Items')}</span>
@@ -345,6 +460,29 @@ export function CrmInvoicesPage() {
           }}
           className="space-y-3 text-xs"
         >
+          {payInv && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+              <span>
+                {t('Remaining')}: <strong>{formatCurrencyINR(Number(payInv.balance_due))}</strong>
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPayForm({ ...payForm, amount: Number((Number(payInv.balance_due) / 2).toFixed(2)) })}
+                  className="rounded border border-slate-200 bg-white px-2 py-0.5 font-medium hover:bg-slate-100"
+                >
+                  {t('50% Part Payment')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayForm({ ...payForm, amount: Number(payInv.balance_due) })}
+                  className="rounded border border-slate-200 bg-white px-2 py-0.5 font-medium hover:bg-slate-100"
+                >
+                  {t('Full Settlement')}
+                </button>
+              </div>
+            </div>
+          )}
           <input
             type="number"
             step="0.01"
