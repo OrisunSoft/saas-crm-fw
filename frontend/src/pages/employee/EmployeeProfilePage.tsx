@@ -268,71 +268,73 @@ export function EmployeeProfilePage() {
                         {String(d.verification_status)}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-right space-x-1">
-                      <a
-                        href={resolveFileUrl(String(d.file_path)) ?? String(d.file_path)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-block rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        {t('View')}
-                      </a>
-                      <a
-                        href={resolveFileUrl(String(d.file_path)) ?? String(d.file_path)}
-                        download={String(d.document_name)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-block rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        {t('Download')}
-                      </a>
-                      {hasPermission('employee.documents.verify') && (
-                        <>
-                          <button
-                            onClick={async () => {
-                              await api.patch(`/employees/${id}/documents/${d.id}/verify`, {
-                                verificationStatus: 'VERIFIED',
-                              });
-                              toast(t('Document verified'), 'success');
-                              load();
-                            }}
-                            className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
-                            title={t('Verify')}
-                          >
-                            <Check className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={async () => {
-                              await api.patch(`/employees/${id}/documents/${d.id}/verify`, {
-                                verificationStatus: 'REJECTED',
-                              });
-                              toast(t('Document rejected'), 'info');
-                              load();
-                            }}
-                            className="p-1 text-rose-600 hover:bg-rose-50 rounded"
-                            title={t('Reject')}
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </>
-                      )}
-                      {(hasPermission('employee.manage') || Number(id) === tenant?.employeeId) && (
-                        <button
-                          onClick={async () => {
-                            try {
-                              await api.delete(`/employees/${id}/documents/${d.id}`);
-                              toast(t('Document deleted'), 'success');
-                              load();
-                            } catch (err) {
-                              toast(errorMessage(err, t('Could not delete document')), 'error');
-                            }
-                          }}
-                          className="p-1 text-rose-600 hover:bg-rose-50 rounded"
-                          title={t('Delete')}
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <a
+                          href={resolveFileUrl(String(d.file_path)) ?? String(d.file_path)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
+                          {t('View')}
+                        </a>
+                        <a
+                          href={resolveFileUrl(String(d.file_path)) ?? String(d.file_path)}
+                          download={String(d.document_name)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          {t('Download')}
+                        </a>
+                        {hasPermission('employee.documents.verify') && (
+                          <>
+                            <button
+                              onClick={async () => {
+                                await api.patch(`/employees/${id}/documents/${d.id}/verify`, {
+                                  verificationStatus: 'VERIFIED',
+                                });
+                                toast(t('Document verified'), 'success');
+                                load();
+                              }}
+                              className="rounded-lg border border-emerald-200 bg-emerald-50 p-1.5 text-emerald-600 hover:bg-emerald-100"
+                              title={t('Verify')}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={async () => {
+                                await api.patch(`/employees/${id}/documents/${d.id}/verify`, {
+                                  verificationStatus: 'REJECTED',
+                                });
+                                toast(t('Document rejected'), 'info');
+                                load();
+                              }}
+                              className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                              title={t('Reject')}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                        {(hasPermission('employee.manage') || Number(id) === tenant?.employeeId) && (
+                          <button
+                            onClick={async () => {
+                              try {
+                                await api.delete(`/employees/${id}/documents/${d.id}`);
+                                toast(t('Document deleted'), 'success');
+                                load();
+                              } catch (err) {
+                                toast(errorMessage(err, t('Could not delete document')), 'error');
+                              }
+                            }}
+                            className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                            title={t('Delete')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

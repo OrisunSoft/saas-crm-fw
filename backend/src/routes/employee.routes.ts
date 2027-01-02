@@ -17,7 +17,7 @@ import { upload } from '../middleware/upload.js';
 import { AuthenticatedRequest } from '../types/auth.js';
 import { changedFields, recordAudit } from '../utils/audit.js';
 import { decryptValue, encryptValue, maskId } from '../utils/crypto.js';
-import { signedFileUrl } from '../utils/files.js';
+import { saveFileToDb, signedFileUrl } from '../utils/files.js';
 import { enforceStorageLimit } from '../utils/limits.js';
 import { loginOf, notify } from '../utils/notify.js';
 import { buildEmployeeScopeFilter, isInScope } from '../utils/scope.js';
@@ -534,6 +534,10 @@ router.post(
       ]
     );
 
+    const docBuf = req.file ? await fs.readFile(req.file.path).catch(() => null) : null;
+    if (docBuf && req.file) {
+      await saveFileToDb(req.file.filename, req.file.mimetype, docBuf);
+    }
     res.status(201).json({ id: result.insertId });
   }
 );
@@ -636,6 +640,10 @@ router.post(
        VALUES (?, ?, ?, ?, ?, ?)`,
       [tid, empId, d.contactName, d.relationship, d.phone, d.alternatePhone ?? null]
     );
+    const docBuf = req.file ? await fs.readFile(req.file.path).catch(() => null) : null;
+    if (docBuf && req.file) {
+      await saveFileToDb(req.file.filename, req.file.mimetype, docBuf);
+    }
     res.status(201).json({ id: result.insertId });
   }
 );
@@ -700,17 +708,19 @@ router.post(
 
     // Phone photos are several MB and can hold the place where they were taken. This drops both.
     const fileName = `${crypto.randomUUID()}.webp`;
+    const outPath = path.join(env.uploadDir, fileName);
     const saved = await sharp(req.file.path)
       .rotate()
       .resize(600, 600, { fit: 'inside', withoutEnlargement: true })
       .webp()
-      .toFile(path.join(env.uploadDir, fileName))
+      .toFile(outPath)
       .catch(() => null);
     await fs.unlink(req.file.path);
     if (!saved) {
       res.status(400).json({ error: 'This photo could not be read' });
       return;
     }
+    await saveFileToDb(fileName, 'image/webp', await fs.readFile(outPath));
 
     const tid = req.tenant!.tenantId;
     const empId = Number(req.params.id);

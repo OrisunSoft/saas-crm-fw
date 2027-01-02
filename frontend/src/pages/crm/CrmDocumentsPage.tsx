@@ -91,42 +91,44 @@ export function CrmDocumentsPage() {
                   <td className="px-4 py-3 text-slate-500">
                     {formatInTimezone(String(d.uploaded_at), tenant?.timezone)}
                   </td>
-                  <td className="px-4 py-3 text-right space-x-1">
-                    <a
-                      href={fileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      title={t('View')}
-                    >
-                      <Eye className="h-3.5 w-3.5" /> {t('View')}
-                    </a>
-                    <a
-                      href={fileUrl}
-                      download={String(d.document_name)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      title={t('Download')}
-                    >
-                      <Download className="h-3.5 w-3.5" /> {t('Download')}
-                    </a>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await api.delete(`/crm/documents/${d.id}`);
-                          toast(t('Document deleted'), 'success');
-                          load();
-                        } catch (err) {
-                          toast(errorMessage(err, t('Could not delete document')), 'error');
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                      title={t('Delete')}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> {t('Delete')}
-                    </button>
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <a
+                        href={fileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        title={t('View')}
+                      >
+                        <Eye className="h-3.5 w-3.5" /> {t('View')}
+                      </a>
+                      <a
+                        href={fileUrl}
+                        download={String(d.document_name)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        title={t('Download')}
+                      >
+                        <Download className="h-3.5 w-3.5" /> {t('Download')}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.delete(`/crm/documents/${d.id}`);
+                            toast(t('Document deleted'), 'success');
+                            load();
+                          } catch (err) {
+                            toast(errorMessage(err, t('Could not delete document')), 'error');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-100"
+                        title={t('Delete')}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> {t('Delete')}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );

@@ -14,7 +14,7 @@ import {
 import { upload } from '../middleware/upload.js';
 import { AuthenticatedRequest } from '../types/auth.js';
 import { recordAudit } from '../utils/audit.js';
-import { signedFileUrl } from '../utils/files.js';
+import { saveFileToDb, signedFileUrl } from '../utils/files.js';
 import { enforceStorageLimit } from '../utils/limits.js';
 import { notify } from '../utils/notify.js';
 import { toMySqlUtcDatetime } from '../utils/time.js';
@@ -293,6 +293,10 @@ router.post(
       req,
     });
     await tellAssigned(req, d.assignedTo, 'lead', d.companyName, result.insertId);
+    const fileBuf = req.file ? await fs.readFile(req.file.path).catch(() => null) : null;
+    if (fileBuf && req.file) {
+      await saveFileToDb(req.file.filename, req.file.mimetype, fileBuf);
+    }
     res.status(201).json({ id: result.insertId });
   }
 );
@@ -675,6 +679,10 @@ router.post(
         d.accountManager ?? req.user!.id,
       ]
     );
+    const fileBuf = req.file ? await fs.readFile(req.file.path).catch(() => null) : null;
+    if (fileBuf && req.file) {
+      await saveFileToDb(req.file.filename, req.file.mimetype, fileBuf);
+    }
     res.status(201).json({ id: result.insertId });
   }
 );
@@ -1296,6 +1304,10 @@ router.post(
         visibility,
       ]
     );
+    const fileBuf = req.file ? await fs.readFile(req.file.path).catch(() => null) : null;
+    if (fileBuf && req.file) {
+      await saveFileToDb(req.file.filename, req.file.mimetype, fileBuf);
+    }
     res.status(201).json({ id: result.insertId });
   }
 );

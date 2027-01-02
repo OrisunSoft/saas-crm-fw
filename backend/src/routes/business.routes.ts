@@ -10,7 +10,7 @@ import { requireAuth, requirePermission, requireTenant } from '../middleware/aut
 import { upload } from '../middleware/upload.js';
 import { AuthenticatedRequest } from '../types/auth.js';
 import { changedFields, recordAudit } from '../utils/audit.js';
-import { signedFileUrl } from '../utils/files.js';
+import { saveFileToDb, signedFileUrl } from '../utils/files.js';
 import { enforceStorageLimit } from '../utils/limits.js';
 
 const router = Router();
@@ -135,12 +135,14 @@ router.post(
     try {
       // Drawn again as a small PNG, so nothing but a picture is ever kept.
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(req.file.mimetype)) throw new Error();
+      const outPath = path.join(env.uploadDir, name);
       const { size } = await sharp(req.file.path, { limitInputPixels: 40_000_000 })
         .rotate()
         .trim()
         .resize(480, 240, { fit: 'inside', withoutEnlargement: true })
         .png()
-        .toFile(path.join(env.uploadDir, name));
+        .toFile(outPath);
+      await saveFileToDb(name, 'image/png', await fs.readFile(outPath));
       await saveLogo(req, `/uploads/${name}`, size);
       res.status(201).json({ logo_url: signedFileUrl(`/uploads/${name}`) });
     } catch {
