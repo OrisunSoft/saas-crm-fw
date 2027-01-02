@@ -39,11 +39,17 @@ function cleanDialPhone(phone: string | null): string {
   return phone.replace(/[^+\d]/g, '');
 }
 
-function whatsappHref(phone: string | null): string {
-  const digits = (phone || '').replace(/\D/g, '');
+function whatsappHref(phone: string | null, companyName?: string, contactPerson?: string | null): string {
+  let digits = (phone || '').replace(/\D/g, '');
   if (!digits) return '#';
+  if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
   const normalized = digits.length === 10 ? `91${digits}` : digits;
-  return `https://wa.me/${normalized}`;
+  const greeting = contactPerson
+    ? `Hello ${contactPerson} (${companyName || ''}), following up from our team regarding your inquiry.`
+    : `Hello${companyName ? ` ${companyName}` : ''}, following up from our team regarding your inquiry.`;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(greeting.trim())}`;
 }
 
 function LeadContactActions({
@@ -125,7 +131,7 @@ function LeadContactActions({
           )}
           {dial && (
             <a
-              href={whatsappHref(lead.phone)}
+              href={whatsappHref(lead.phone, lead.company_name, lead.contact_person)}
               onClick={() => {
                 if (!lead.assigned_to) onClaim(lead);
               }}
@@ -139,11 +145,13 @@ function LeadContactActions({
           )}
           {lead.email && (
             <a
-              href={`mailto:${lead.email}?subject=${encodeURIComponent(`Regarding ${lead.company_name}`)}`}
+              href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(lead.email)}&su=${encodeURIComponent(`Regarding ${lead.company_name}`)}`}
               onClick={() => {
                 if (!lead.assigned_to) onClaim(lead);
               }}
-              title={`Email ${lead.email}`}
+              target="_blank"
+              rel="noreferrer"
+              title={`Send Gmail to ${lead.email}`}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px]"
             >
               <Mail className="w-3 h-3" /> Email
@@ -472,7 +480,26 @@ export function CrmLeadsPage() {
                 {isOverdue(l) && <Badge variant="rose">{t('Overdue')}</Badge>}
                 <Badge variant={PRIORITY_COLORS[l.priority]}>{l.priority}</Badge>
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-100">
+              <div className="mt-2 pt-2 border-t border-slate-100 space-y-2">
+                {tenant?.dataScope === 'ALL' && (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <select
+                      aria-label={t('Assign lead access')}
+                      value={l.assigned_to ? String(l.assigned_to) : ''}
+                      onChange={(e) =>
+                        assignLeadFromList(l.id, e.target.value ? Number(e.target.value) : null)
+                      }
+                      className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 focus:border-slate-400 focus:bg-white focus:outline-none"
+                    >
+                      <option value="">{t('Unassigned (Pool)')}</option>
+                      {salesReps.map((rep) => (
+                        <option key={rep.user_id} value={String(rep.user_id)}>
+                          {rep.full_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <LeadContactActions
                   lead={l}
                   myUserId={user?.id}
@@ -872,7 +899,8 @@ export function CrmLeadsPage() {
 
               <div className="grid grid-cols-2 gap-1.5 border-t border-slate-100 pt-2">
                 {LEAD_STAGES.map((st) => {
-                  const checked = emp.allowed_stages.includes(st.key);
+                  const stages = Array.isArray(emp.allowed_stages) ? emp.allowed_stages : [];
+                  const checked = stages.includes(st.key);
                   return (
                     <label key={st.key} className="flex items-center gap-1.5 text-slate-700">
                       <input
@@ -885,8 +913,8 @@ export function CrmLeadsPage() {
                                 ? {
                                     ...x,
                                     allowed_stages: checked
-                                      ? x.allowed_stages.filter((k) => k !== st.key)
-                                      : [...x.allowed_stages, st.key],
+                                      ? (x.allowed_stages || []).filter((k) => k !== st.key)
+                                      : [...(x.allowed_stages || []), st.key],
                                   }
                                 : x
                             )

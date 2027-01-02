@@ -1,7 +1,8 @@
-const CACHE_NAME = 'fw-shell-v2';
+const CACHE_NAME = 'fw-shell-v3';
 const SHELL_ASSETS = [
   '/',
-  '/manifest.webmanifest',
+  '/index.html',
+  '/manifest.json',
   '/pwa-192.png',
   '/pwa-512.png',
 ];
@@ -31,11 +32,14 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/') || caches.match(event.request))
+      fetch(event.request).catch(async () => {
+        const cached = (await caches.match('/index.html')) || (await caches.match('/'));
+        return cached || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      })
     );
     return;
   }
@@ -49,6 +53,9 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        return cached || new Response('', { status: 504 });
+      })
   );
 });

@@ -379,7 +379,11 @@ router.patch(
           [tid, id]
         );
         if (lead && newAssignedTo !== req.user!.id) {
-          await tellAssigned(req, newAssignedTo, 'lead', lead.company_name, id);
+          try {
+            await tellAssigned(req, newAssignedTo, 'lead', lead.company_name, id);
+          } catch {
+            // Non-blocking notification failure should not fail lead assignment
+          }
         }
       }
     }
@@ -437,7 +441,7 @@ router.get('/sales-access', requirePermission('crm.view'), async (req: Authentic
     rows.map((r) => ({
       ...r,
       has_crm: Boolean(r.has_crm),
-      allowed_stages: r.allowed_stages ? parseStageList(r.allowed_stages) : ALL_LEAD_STAGES,
+      allowed_stages: r.allowed_stages ? parseStageList(r.allowed_stages) : [],
     }))
   );
 });
