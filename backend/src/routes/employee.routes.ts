@@ -314,7 +314,7 @@ async function getEditableFields(tenantId: number, employeeId: number) {
 
 router.patch(
   '/:id',
-  requirePermission('employee.manage'),
+  requireSelfOrManage,
   requireInScope,
   async (req: AuthenticatedRequest, res: Response) => {
     const tid = req.tenant!.tenantId;
@@ -489,10 +489,21 @@ router.post(
   }
 );
 
+function requireSelfOrManage(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const empId = Number(req.params.id);
+  const isSelf = Boolean(req.tenant?.employeeId && req.tenant.employeeId === empId);
+  const canManage = req.tenant?.permissions.includes('employee.manage') || req.tenant?.roleName === 'Admin';
+  if (!isSelf && !canManage) {
+    res.status(403).json({ error: 'You do not have permission to modify this employee' });
+    return;
+  }
+  next();
+}
+
 router.post(
   '/:id/documents',
   employeeModule,
-  requirePermission('employee.manage'),
+  requireSelfOrManage,
   requireInScope,
   upload.single('file'),
   enforceStorageLimit,
@@ -524,6 +535,34 @@ router.post(
     );
 
     res.status(201).json({ id: result.insertId });
+  }
+);
+
+router.delete(
+  '/:id/documents/:docId',
+  employeeModule,
+  requireSelfOrManage,
+  requireInScope,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const tid = req.tenant!.tenantId;
+    const empId = Number(req.params.id);
+    const docId = Number(req.params.docId);
+    const [doc] = await queryRows<RowDataPacket[]>(
+      `SELECT id, file_path FROM employee_documents WHERE tenant_id = ? AND employee_id = ? AND id = ?`,
+      [tid, empId, docId]
+    );
+    if (!doc) {
+      res.status(404).json({ error: 'Document not found' });
+      return;
+    }
+    await execSql(
+      `DELETE FROM employee_documents WHERE tenant_id = ? AND employee_id = ? AND id = ?`,
+      [tid, empId, docId]
+    );
+    if (doc.file_path) {
+      await fs.rm(path.join(env.uploadDir, path.basename(String(doc.file_path))), { force: true }).catch(() => {});
+    }
+    res.json({ ok: true });
   }
 );
 
@@ -602,6 +641,34 @@ router.post(
 );
 
 router.delete(
+  '/:id/documents/:docId',
+  employeeModule,
+  requireSelfOrManage,
+  requireInScope,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const tid = req.tenant!.tenantId;
+    const empId = Number(req.params.id);
+    const docId = Number(req.params.docId);
+    const [doc] = await queryRows<RowDataPacket[]>(
+      `SELECT id, file_path FROM employee_documents WHERE tenant_id = ? AND employee_id = ? AND id = ?`,
+      [tid, empId, docId]
+    );
+    if (!doc) {
+      res.status(404).json({ error: 'Document not found' });
+      return;
+    }
+    await execSql(
+      `DELETE FROM employee_documents WHERE tenant_id = ? AND employee_id = ? AND id = ?`,
+      [tid, empId, docId]
+    );
+    if (doc.file_path) {
+      await fs.rm(path.join(env.uploadDir, path.basename(String(doc.file_path))), { force: true }).catch(() => {});
+    }
+    res.json({ ok: true });
+  }
+);
+
+router.delete(
   '/:id/emergency-contacts/:contactId',
   requirePermission('employee.manage'),
   requireInScope,
@@ -616,7 +683,7 @@ router.delete(
 
 router.post(
   '/:id/photo',
-  requirePermission('employee.manage'),
+  requireSelfOrManage,
   requireInScope,
   upload.single('file'),
   enforceStorageLimit,

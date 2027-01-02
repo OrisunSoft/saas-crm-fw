@@ -36,6 +36,10 @@ const limitsSchema = z.object({
   allowFaceKiosk: z.boolean().optional().default(true),
   allowAiChatbot: z.boolean().optional().default(true),
   allowCrmMail: z.boolean().optional().default(true),
+  allowAutomations: z.boolean().optional().default(true),
+  allowRecycleBin: z.boolean().optional().default(true),
+  allowWebsiteLeadApi: z.boolean().optional().default(true),
+  allowEmployeeSignup: z.boolean().optional().default(true),
 });
 
 const timezoneSchema = z.string().refine(
@@ -289,7 +293,8 @@ router.put('/tenants/:id/plan', async (req: AuthenticatedRequest, res: Response)
     await conn.execute(
       `UPDATE tenants
        SET status = ?, max_users = ?, max_managers = ?, max_employees = ?, max_kiosks = ?, storage_limit_mb = ?,
-           allow_live_tracking = ?, allow_face_kiosk = ?, allow_ai_chatbot = ?, allow_crm_mail = ?
+           allow_live_tracking = ?, allow_face_kiosk = ?, allow_ai_chatbot = ?, allow_crm_mail = ?,
+           allow_automations = ?, allow_recycle_bin = ?, allow_website_lead_api = ?, allow_employee_signup = ?
        WHERE id = ?`,
       [
         d.status,
@@ -302,6 +307,10 @@ router.put('/tenants/:id/plan', async (req: AuthenticatedRequest, res: Response)
         d.allowFaceKiosk,
         d.allowAiChatbot,
         d.allowCrmMail,
+        d.allowAutomations,
+        d.allowRecycleBin,
+        d.allowWebsiteLeadApi,
+        d.allowEmployeeSignup,
         tenantId,
       ]
     );
@@ -628,17 +637,23 @@ export async function ensurePlatformSettingsTable(): Promise<void> {
   `);
 }
 
-export async function getNvidiaAiConfig(): Promise<{ apiKey: string | null; model: string }> {
+export async function getNvidiaAiConfig(): Promise<{
+  apiKey: string | null;
+  model: string;
+  source: 'database' | 'env' | 'none';
+}> {
   await ensurePlatformSettingsTable();
   const rows = await queryRows<RowDataPacket[]>(
     `SELECT setting_key, setting_value FROM platform_settings WHERE setting_key IN ('nvidia_api_key_enc', 'nvidia_model')`
   );
   let apiKey: string | null = null;
   let model = DEFAULT_NVIDIA_MODEL;
+  let source: 'database' | 'env' | 'none' = 'none';
   for (const r of rows) {
     if (r.setting_key === 'nvidia_api_key_enc' && r.setting_value) {
       try {
         apiKey = decryptValue(Buffer.from(String(r.setting_value), 'base64')).toString('utf8');
+        if (apiKey) source = 'database';
       } catch {
         apiKey = null;
       }
@@ -647,7 +662,11 @@ export async function getNvidiaAiConfig(): Promise<{ apiKey: string | null; mode
       model = String(r.setting_value);
     }
   }
-  return { apiKey, model };
+  if (!apiKey && process.env.NVIDIA_API_KEY?.trim()) {
+    apiKey = process.env.NVIDIA_API_KEY.trim();
+    source = 'env';
+  }
+  return { apiKey, model, source };
 }
 
 function maskApiKey(key: string | null): string {
@@ -662,6 +681,7 @@ router.get('/ai-settings', async (_req: AuthenticatedRequest, res: Response) => 
     hasKey: Boolean(cfg.apiKey),
     maskedKey: maskApiKey(cfg.apiKey),
     model: cfg.model,
+    source: cfg.source,
   });
 });
 
@@ -705,6 +725,7 @@ router.put('/ai-settings', async (req: AuthenticatedRequest, res: Response) => {
     hasKey: Boolean(cfg.apiKey),
     maskedKey: maskApiKey(cfg.apiKey),
     model: cfg.model,
+    source: cfg.source,
   });
 });
 
@@ -795,7 +816,13 @@ export async function loadPlatformOAuthIntoEnv(): Promise<{
 
   const clientId = env.googleOAuth.clientId || '';
   const secret = env.googleOAuth.clientSecret || '';
-  const redirectUri = env.googleOAuth.redirectUri || 'http://localhost:5050/api/auth/google/callback';
+  const defaultRedirect = env.isProduction
+    ? 'https://pts-saas-backend.onrender.com/api/crm/mail/oauth/google/callback'
+    : `http://localhost:${env.port}/api/crm/mail/oauth/google/callback`;
+  const redirectUri =
+    env.googleOAuth.redirectUri && env.googleOAuth.redirectUri.includes('/api/crm/mail/oauth/google/callback')
+      ? env.googleOAuth.redirectUri
+      : defaultRedirect;
   const source: 'database' | 'env' | 'none' = dbClientId || dbSecret ? 'database' : clientId ? 'env' : 'none';
   return {
     clientId,

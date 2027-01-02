@@ -343,9 +343,12 @@ async function syncGmailLast50(
 }
 
 function oauthRedirectUri(req: Request) {
-  if (env.googleOAuth.redirectUri) return env.googleOAuth.redirectUri;
+  if (env.googleOAuth.redirectUri && env.googleOAuth.redirectUri.includes('/api/crm/mail/oauth/google/callback')) {
+    return env.googleOAuth.redirectUri;
+  }
+  const proto = String(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
   const host = (req.get('host') || 'localhost:4000').replace('127.0.0.1', 'localhost');
-  return `${req.protocol}://${host}/api/crm/mail/oauth/google/callback`;
+  return `${proto}://${host}/api/crm/mail/oauth/google/callback`;
 }
 
 // Public callback from Google OAuth (authenticated via signed state JWT)
@@ -550,13 +553,14 @@ router.post('/account', requirePermission('crm.manage'), async (req: Authenticat
   const tid = req.tenant!.tenantId;
   const uid = req.user!.id;
 
-  if (d.verifySmtp && d.smtpHost) {
+  const effectiveSmtpUser = d.smtpUser?.trim() || d.email.trim().toLowerCase();
+  if (d.verifySmtp && d.provider !== 'LOCAL' && d.smtpHost) {
     try {
       const transport = nodemailer.createTransport({
         host: d.smtpHost,
         port: d.smtpPort,
         secure: d.smtpPort === 465,
-        auth: d.smtpUser && d.smtpPass ? { user: d.smtpUser, pass: d.smtpPass } : undefined,
+        auth: effectiveSmtpUser && d.smtpPass ? { user: effectiveSmtpUser, pass: d.smtpPass } : undefined,
       });
       await transport.verify();
     } catch (err) {

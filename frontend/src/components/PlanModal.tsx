@@ -15,6 +15,10 @@ export interface Plan {
   allowFaceKiosk?: boolean;
   allowAiChatbot?: boolean;
   allowCrmMail?: boolean;
+  allowAutomations?: boolean;
+  allowRecycleBin?: boolean;
+  allowWebsiteLeadApi?: boolean;
+  allowEmployeeSignup?: boolean;
   modules: { moduleCode: ModuleCode; isEnabled: boolean; expiresOn: string | null }[];
 }
 
@@ -136,10 +140,14 @@ export function PlanFields({ plan, onChange }: { plan: Plan; onChange: (plan: Pl
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {(
             [
-              { key: 'allowLiveTracking', label: t('Live GPS Tracking & Satellite Map') },
-              { key: 'allowFaceKiosk', label: t('Face Recognition & Kiosk') },
+              { key: 'allowLiveTracking', label: t('Live GPS Tracking & Screen Share') },
+              { key: 'allowFaceKiosk', label: t('Fast Multi-Face Kiosk') },
               { key: 'allowAiChatbot', label: t('AI Chatbot & RAG Assistant') },
               { key: 'allowCrmMail', label: t('CRM Mail & Gmail OAuth') },
+              { key: 'allowAutomations', label: t('Automation Center (11 Rules)') },
+              { key: 'allowRecycleBin', label: t('7-Day Recycle Bin & Restore') },
+              { key: 'allowWebsiteLeadApi', label: t('Website Lead Capture API') },
+              { key: 'allowEmployeeSignup', label: t('Employee Self-Signup & ID Cards') },
             ] as const
           ).map((feat) => (
             <label
@@ -178,6 +186,10 @@ function PlanForm({ client, onClose, onSaved }: {
     allowFaceKiosk: client.allow_face_kiosk ?? true,
     allowAiChatbot: client.allow_ai_chatbot ?? true,
     allowCrmMail: client.allow_crm_mail ?? true,
+    allowAutomations: client.allow_automations ?? true,
+    allowRecycleBin: client.allow_recycle_bin ?? true,
+    allowWebsiteLeadApi: client.allow_website_lead_api ?? true,
+    allowEmployeeSignup: client.allow_employee_signup ?? true,
     modules: MODULES.map(({ code }) => {
       const current = client.modules.find((m) => m.module_code === code);
       return {

@@ -20,6 +20,7 @@ import {
   FaceError,
   KnownFace,
   matchFace,
+  readAllFaces,
   readStraightFace,
   Side,
   templateToBytes,
@@ -334,6 +335,134 @@ router.post(
     }
     res.locals.audited = true;
     res.json(result);
+  }
+);
+
+router.post(
+  '/kiosk/fast-punch',
+  requirePermission('attendance.kiosk'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const schema = z.object({
+      photo: z.string().min(50),
+      punchType: z.enum(['IN', 'OUT', 'AUTO']).default('IN'),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Take a clear face photo first' });
+      return;
+    }
+
+    const { tenantId, timezone } = req.tenant!;
+    const { photo, punchType } = parsed.data;
+    const photoBuffer = Buffer.from(photo.replace(/^data:image\/\w+;base64,/, ''), 'base64');
+    const [faces, detected] = await Promise.all([
+      facesInScope(req.tenant!),
+      readAllFaces(photoBuffer),
+    ]);
+    if (!faces.length) {
+      res.status(404).json({ error: 'No faces are registered yet' });
+      return;
+    }
+    if (!detected.length) {
+      res.status(422).json({ error: 'No face detected. Face the camera directly.' });
+      return;
+    }
+
+    const matchedIds = new Set<number>();
+    const results: Array<{
+      employeeId: number;
+      name: string;
+      photo: string | null;
+      punchType: 'IN' | 'OUT';
+      at: Date;
+      already: boolean;
+      workDate?: string;
+    }> = [];
+
+    for (const descriptor of detected) {
+      const match = matchFace(descriptor, faces);
+      if (!match || matchedIds.has(match.employeeId)) continue;
+      matchedIds.add(match.employeeId);
+
+      const now = new Date();
+      const result = await withTransaction(async (conn) => {
+        const [[employee]] = await conn.query<RowDataPacket[]>(
+          `SELECT e.full_name, p.profile_photo,
+                  s.start_time, s.end_time, s.grace_minutes, s.half_day_minutes
+           FROM employees e
+           LEFT JOIN shifts s ON s.id = e.shift_id
+           LEFT JOIN employee_profiles p ON p.employee_id = e.id
+           WHERE e.tenant_id = ? AND e.id = ?
+           FOR UPDATE`,
+          [tenantId, match.employeeId]
+        );
+        if (!employee) return null;
+
+        const [[last]] = await conn.query<RowDataPacket[]>(
+          `SELECT punch_type, punched_at FROM attendance_punches
+           WHERE tenant_id = ? AND employee_id = ?
+           ORDER BY punched_at DESC LIMIT 1`,
+          [tenantId, match.employeeId]
+        );
+        const effectivePunchType: 'IN' | 'OUT' =
+          punchType === 'AUTO' ? (last?.punch_type === 'IN' ? 'OUT' : 'IN') : punchType;
+        const person = {
+          employeeId: match.employeeId,
+          name: String(employee.full_name),
+          photo: signedFileUrl(employee.profile_photo),
+          punchType: effectivePunchType,
+        };
+        if (
+          last &&
+          last.punch_type === effectivePunchType &&
+          now.getTime() - new Date(last.punched_at).getTime() < REPEAT_MINUTES * 60_000
+        ) {
+          return { ...person, at: last.punched_at as Date, already: true };
+        }
+
+        await conn.execute(
+          `INSERT INTO attendance_punches
+             (tenant_id, employee_id, punch_type, punch_method, punched_at,
+              face_match_score, liveness_passed)
+           VALUES (?, ?, ?, 'FACE', ?, ?, TRUE)`,
+          [tenantId, match.employeeId, effectivePunchType, toMySqlUtcDatetime(now), match.score.toFixed(4)]
+        );
+        const workDate = punchDate(now, timezone, readShift(employee));
+        await recalcDay(conn, tenantId, match.employeeId, workDate);
+        return { ...person, at: now, already: false, workDate };
+      });
+
+      if (!result) continue;
+      if ('workDate' in result && result.punchType === 'IN') {
+        await tellIfLate(tenantId, match.employeeId, String(result.workDate));
+      }
+      if (!result.already) {
+        await recordAudit({
+          tenantId,
+          userId: req.user!.id,
+          moduleCode: 'attendance',
+          action: result.punchType === 'IN' ? 'KIOSK_CHECK_IN' : 'KIOSK_CHECK_OUT',
+          entityType: 'employees',
+          entityId: match.employeeId,
+          newValues: { employee: result.name, multiFace: detected.length > 1 },
+          req,
+        });
+      }
+      results.push(result);
+    }
+
+    if (!results.length) {
+      res.status(404).json({ error: 'Face not recognised. Please register your face first.' });
+      return;
+    }
+
+    res.locals.audited = true;
+    res.json({
+      results,
+      detectedFaces: detected.length,
+      matchedCount: results.length,
+      result: results[0],
+    });
   }
 );
 

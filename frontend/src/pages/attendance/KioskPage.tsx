@@ -39,7 +39,7 @@ interface Result {
 type Step =
   | { name: 'ready' | 'straight' | 'checking' }
   | { name: 'turn'; side: 'left' | 'right' }
-  | { name: 'done'; result: Result }
+  | { name: 'done'; result: Result; results?: Result[] }
   | { name: 'failed'; text: string };
 
 const READY: Step = { name: 'ready' };
@@ -223,29 +223,27 @@ export function KioskPage() {
   }, [step, onlyKiosk, tenant?.timezone]);
 
   const punch = async (punchType: 'IN' | 'OUT' | 'AUTO') => {
-    setStep({ name: 'straight' });
+    setStep({ name: 'checking' });
     try {
-      const { data } = await api.post('/attendance/face/ticket');
-      await wait(800);
-      const straight = await camera.takePhotos(3, 200);
-      setStep({ name: 'turn', side: data.side });
-      await wait(1000);
-      const turned = await camera.takePhotos(5, 350);
-      setStep({ name: 'checking' });
-      const res = await api.post('/attendance/face/punch', {
-        ticket: data.ticket,
+      // Fast Multi-Face Instant Scan (single frame, no left/right head-turn wait)
+      const [photo] = await camera.takePhotos(1, 50);
+      const res = await api.post('/attendance/face/kiosk/fast-punch', {
+        photo,
         punchType,
-        straight,
-        turned,
       });
-      if (!onlyKiosk) {
-        if (res.data.punchType === 'IN') {
+      const results: Result[] = res.data.results || (res.data.result ? [res.data.result] : []);
+      const first = results[0];
+      if (!onlyKiosk && first) {
+        if (first.punchType === 'IN') {
           startLiveGpsTracking();
-        } else if (res.data.punchType === 'OUT') {
+        } else if (first.punchType === 'OUT') {
           stopLiveGpsTracking();
         }
       }
-      setStep({ name: 'done', result: res.data });
+      if (results.length > 1) {
+        toast(`${results.length} people punched ${first?.punchType || ''}!`, 'success');
+      }
+      setStep({ name: 'done', result: first, results });
     } catch (err) {
       setStep({ name: 'failed', text: errorMessage(err) });
     }
@@ -332,7 +330,9 @@ export function KioskPage() {
           <div aria-live="assertive" className="min-h-[7.5rem]">
             {step.name === 'done' && (
               <div className="space-y-2">
-                <ResultCard result={step.result} timeZone={tenant?.timezone} />
+                {(step.results?.length ? step.results : [step.result]).map((r, i) => (
+                  <ResultCard key={`${r.name}-${i}`} result={r} timeZone={tenant?.timezone} />
+                ))}
                 {!onlyKiosk && (
                   <p className="text-center text-xs text-emerald-300">
                     {t('Closing kiosk and returning to Dashboard...')}

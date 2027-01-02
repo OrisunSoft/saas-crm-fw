@@ -865,9 +865,36 @@ export function CrmLeadsPage() {
             {t('Connect any website contact form, landing page, or ad webhook directly to your CRM Leads funnel:')}
           </p>
           <div className="rounded-lg bg-slate-900 text-slate-100 p-3 font-mono text-[11px] overflow-x-auto">
-            <div>POST {(import.meta.env.VITE_API_URL ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '') : window.location.origin)}/api/crm/public/leads/{tenant?.tenantSlug || `PTS-${tenant?.tenantId}`}</div>
+            <div>POST {(api.defaults.baseURL || (import.meta.env.VITE_API_URL ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '') + '/api' : `${window.location.origin}/api`)).replace(/\/$/, '')}/crm/public/leads/{tenant?.tenantSlug || `PTS-${tenant?.tenantId}`}</div>
           </div>
-          <p className="font-semibold text-slate-800">{t('Sample JSON Body:')}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-slate-800">{t('Sample JSON Body:')}</p>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const code = tenant?.tenantSlug || `PTS-${tenant?.tenantId}`;
+                  const res = await api.post(`/crm/public/leads/${code}`, {
+                    fullName: 'Website Test Lead',
+                    email: 'testlead@example.com',
+                    phone: '+91 9876543210',
+                    companyName: 'Test Website Corp',
+                    source: 'WEBSITE_FORM',
+                    requirement: 'Testing live website form to CRM pipeline webhook',
+                    estimatedValue: 25000,
+                    createDeal: true,
+                  });
+                  toast(`Test Lead #${res.data.leadId}${res.data.dealId ? ` & Deal #${res.data.dealId}` : ''} created!`, 'success');
+                  load();
+                } catch (err) {
+                  toast(errorMessage(err, 'Test webhook failed'), 'error');
+                }
+              }}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-black"
+            >
+              {t('Send Test Lead to Pipeline')}
+            </button>
+          </div>
           <pre className="rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] overflow-x-auto">{`{
   "fullName": "Amit Verma",
   "email": "amit@company.in",

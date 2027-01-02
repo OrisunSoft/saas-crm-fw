@@ -101,6 +101,14 @@ export function BusinessSettingsPage() {
   const [data, setData] = useState<(Business & { onboarding_completed?: boolean | number }) | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState(1);
+  const [attMethods, setAttMethods] = useState({
+    allowFace: true,
+    allowGps: true,
+    allowBiometric: true,
+    allowWeb: true,
+    requireGeofence: false,
+  });
+  const [savingAttMethods, setSavingAttMethods] = useState(false);
   const hasPayroll = hasModule('employee') && hasModule('attendance') && hasPermission('payroll.manage');
 
   const load = () =>
@@ -115,6 +123,10 @@ export function BusinessSettingsPage() {
       .catch((err) => toast(errorMessage(err), 'error'));
   useEffect(() => {
     load();
+    api
+      .get('/business/attendance-methods')
+      .then((res) => setAttMethods(res.data))
+      .catch(() => {});
   }, []);
 
   if (!data) return <SkeletonRows />;
@@ -222,6 +234,56 @@ export function BusinessSettingsPage() {
                 {t('Save')}
               </button>
             </form>
+          </Card>
+          <Card className="p-5">
+            <h2 className="text-base font-semibold">{t('Employee Attendance Methods (Company-Wide)')}</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {t('Control which check-in options are enabled for all employees across your organization.')}
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+              {(
+                [
+                  ['allowFace', t('Face Recognition Kiosk')],
+                  ['allowGps', t('Geofence / GPS Check-In')],
+                  ['allowBiometric', t('Biometric Device Punch')],
+                  ['allowWeb', t('Manual / Web Punch')],
+                  ['requireGeofence', t('Require Inside Office Geofence')],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2.5 font-medium text-slate-800"
+                >
+                  <span>{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={attMethods[key]}
+                    onChange={(e) => setAttMethods({ ...attMethods, [key]: e.target.checked })}
+                  />
+                </label>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={savingAttMethods}
+              onClick={async () => {
+                setSavingAttMethods(true);
+                try {
+                  const res = await api.put('/business/attendance-methods', attMethods);
+                  toast(
+                    t('Attendance methods updated for {n} employees', { n: String(res.data?.updatedEmployees ?? 0) }),
+                    'success'
+                  );
+                } catch (err) {
+                  toast(errorMessage(err), 'error');
+                } finally {
+                  setSavingAttMethods(false);
+                }
+              }}
+              className={`${primaryButton} mt-4`}
+            >
+              {savingAttMethods ? t('Saving...') : t('Apply to All Employees')}
+            </button>
           </Card>
         </>
       )}

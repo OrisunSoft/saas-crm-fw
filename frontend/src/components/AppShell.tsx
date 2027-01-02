@@ -24,6 +24,23 @@ export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [myPhoto, setMyPhoto] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadMyPhoto = () => {
+      if (!tenant?.employeeId) {
+        setMyPhoto(null);
+        return;
+      }
+      api
+        .get(`/employees/${tenant.employeeId}`)
+        .then((res) => setMyPhoto(res.data?.employee?.profile_photo ?? null))
+        .catch(() => {});
+    };
+    loadMyPhoto();
+    window.addEventListener('nexus-profile-photo-updated', loadMyPhoto);
+    return () => window.removeEventListener('nexus-profile-photo-updated', loadMyPhoto);
+  }, [tenant?.employeeId, tenant?.tenantId]);
   const notifications = useNotifications(tenant?.tenantId);
   const chat = useLiveChat();
   const [searchQuery, setSearchQuery] = useState('');
@@ -205,9 +222,13 @@ export function AppShell() {
 
       <div className="p-3 border-t border-slate-200">
         <div className="flex items-center gap-2.5 px-2 py-1.5">
-          <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
-            {user?.fullName?.slice(0, 2).toUpperCase()}
-          </div>
+          {myPhoto ? (
+            <img src={myPhoto} alt={user?.fullName || ''} className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700 shrink-0">
+              {user?.fullName?.slice(0, 2).toUpperCase()}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-900 truncate">{user?.fullName}</p>
             <p className="text-2xs text-slate-500 truncate">
@@ -270,6 +291,14 @@ export function AppShell() {
             >
               <Menu className="w-5 h-5" />
             </button>
+
+            {tenant?.logoUrl && (
+              <img
+                src={tenant.logoUrl}
+                alt={tenant.tenantName}
+                className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 object-contain bg-white"
+              />
+            )}
 
             {workspaces.length > 0 && (
               <div className="relative flex min-w-0 items-center">

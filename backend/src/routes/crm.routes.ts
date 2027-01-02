@@ -89,6 +89,23 @@ router.post('/public/leads/:companyCode', async (req, res) => {
     ]
   );
 
+  let dealId: number | null = null;
+  if (req.body?.createDeal !== false && (estimatedValue > 0 || req.body?.createDeal === true)) {
+    const dealRes = await execSql(
+      `INSERT INTO crm_deals
+       (tenant_id, deal_title, stage, deal_value, probability, notes, assigned_to)
+       VALUES (?, ?, 'NEW', ?, 20, ?, ?)`,
+      [
+        tid,
+        `${(companyName || fullName).slice(0, 120)} — Website Inquiry`,
+        estimatedValue,
+        requirement,
+        assignedTo,
+      ]
+    ).catch(() => null);
+    if (dealRes?.insertId) dealId = dealRes.insertId;
+  }
+
   if (assignedTo) {
     await notify(tid, [assignedTo], {
       title: 'New Website Lead Assigned',
@@ -99,7 +116,7 @@ router.post('/public/leads/:companyCode', async (req, res) => {
     });
   }
 
-  res.status(201).json({ ok: true, leadId: result.insertId, assignedTo });
+  res.status(201).json({ ok: true, leadId: result.insertId, dealId, assignedTo });
 });
 
 router.use(requireAuth, requireTenant, requireModule('crm'));

@@ -87,6 +87,12 @@ export function clientMenu({ enabledModules: modules, permissions, dataScope, em
           icon: Shield,
           permission: ['users.manage', 'roles.manage'],
         },
+        {
+          to: '/core/requests',
+          label: t('Requests'),
+          icon: UserCheck,
+          permission: ['core.manage', 'people.manage'],
+        },
         { to: '/core/automations', label: t('Automation Center'), icon: Zap, permission: ['core.manage', 'settings.manage', 'attendance.configure'] },
         { to: '/core/recycle-bin', label: t('7-Day Recycle Bin'), icon: Trash2, permission: ['people.manage', 'crm.manage', 'core.manage'] },
         { to: '/core/change-log', label: t('Change Log'), icon: History, permission: ['audit.view'] },

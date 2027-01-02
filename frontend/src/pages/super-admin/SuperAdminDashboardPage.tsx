@@ -94,6 +94,7 @@ export function SuperAdminDashboardPage() {
 
   const [aiHasKey, setAiHasKey] = useState(false);
   const [aiMaskedKey, setAiMaskedKey] = useState('');
+  const [aiSource, setAiSource] = useState<'database' | 'env' | 'none'>('none');
   const [aiModel, setAiModel] = useState(NVIDIA_MODELS[0]);
   const [nvidiaKeyInput, setNvidiaKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -153,6 +154,7 @@ export function SuperAdminDashboardPage() {
       .then((r) => {
         setAiHasKey(Boolean(r.data?.hasKey));
         setAiMaskedKey(String(r.data?.maskedKey || ''));
+        if (r.data?.source) setAiSource(r.data.source);
         if (r.data?.model) setAiModel(String(r.data.model));
       })
       .catch(() => {});
@@ -269,6 +271,7 @@ export function SuperAdminDashboardPage() {
       });
       setAiHasKey(Boolean(r.data?.hasKey));
       setAiMaskedKey(String(r.data?.maskedKey || ''));
+      if (r.data?.source) setAiSource(r.data.source);
       setNvidiaKeyInput('');
       toast(clearKey ? 'NVIDIA API key removed' : 'NVIDIA AI settings saved', 'success');
     } catch (err) {
@@ -798,7 +801,7 @@ export function SuperAdminDashboardPage() {
                 type={showKey ? 'text' : 'password'}
                 value={nvidiaKeyInput}
                 onChange={(e) => setNvidiaKeyInput(e.target.value)}
-                placeholder={aiHasKey ? `Saved: ${aiMaskedKey} (enter new to replace)` : 'nvapi-...'}
+                placeholder={aiHasKey ? `${aiMaskedKey} (${aiSource === 'env' ? '.env active' : 'DB saved'} — enter new to replace)` : 'nvapi-...'}
                 className="h-9 w-full rounded-md border border-slate-200 bg-white pl-9 pr-10 text-sm text-slate-900 focus:border-slate-400 focus:outline-none"
               />
               <button
@@ -814,6 +817,11 @@ export function SuperAdminDashboardPage() {
                 {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            {aiHasKey && (
+              <p className="mt-1 text-[11px] text-emerald-700 font-mono">
+                Configured ({aiSource === 'env' ? '.env' : 'Database'}): {aiMaskedKey}
+              </p>
+            )}
           </div>
 
           <div>

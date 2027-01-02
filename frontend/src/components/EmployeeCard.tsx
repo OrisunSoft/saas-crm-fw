@@ -129,6 +129,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
       body.append('file', await squarePhoto(file), 'photo.jpg');
       await api.post(`/employees/${employeeId}/photo`, body);
       toast(t('Photo saved'), 'success');
+      window.dispatchEvent(new Event('nexus-profile-photo-updated'));
       await load();
       onChanged?.();
     } catch (err) {
@@ -156,6 +157,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
   };
 
   const emp = details?.employee;
+  const canEdit = canManage || Boolean(tenant?.employeeId && emp && Number(emp.id) === tenant.employeeId);
   const name = emp?.full_name ?? day?.full_name ?? '';
   const email = emp?.alternate_email ?? emp?.user_email;
   const time = (value: string | null) =>
@@ -173,7 +175,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
             photo={emp?.profile_photo ?? day?.profile_photo}
             className="h-20 w-20 text-2xl ring-2 ring-white/60"
           />
-          {canManage && (
+          {canEdit && (
             <label className="absolute -bottom-1 -right-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-slate-900 shadow-lg focus-within:ring-2 focus-within:ring-white">
               <Camera className="h-4 w-4" />
               <input
@@ -278,7 +280,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
           <Section
             title={t('Contact')}
             action={
-              canManage && (
+              canEdit && (
                 <button
                   className={textButton}
                   onClick={() =>
@@ -313,7 +315,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
             </ul>
           </Section>
 
-          {canManage && (
+          {canEdit && (
             <Section
               title={t('Identity')}
               action={

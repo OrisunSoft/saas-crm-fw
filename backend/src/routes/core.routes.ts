@@ -1205,10 +1205,24 @@ router.get('/login-limits', async (req: AuthenticatedRequest, res: Response) => 
   });
 });
 
+let pendingProfileColsReady = false;
+async function ensurePendingProfileCols() {
+  if (pendingProfileColsReady) return;
+  await execSql(`ALTER TABLE memberships MODIFY COLUMN account_status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE'`).catch(() => {});
+  await execSql(`ALTER TABLE employee_profiles ADD COLUMN IF NOT EXISTS current_address TEXT NULL`).catch(() => {});
+  await execSql(`ALTER TABLE employee_profiles ADD COLUMN IF NOT EXISTS emergency_contact_name VARCHAR(150) NULL`).catch(() => {});
+  await execSql(`ALTER TABLE employee_profiles ADD COLUMN IF NOT EXISTS emergency_contact_phone VARCHAR(40) NULL`).catch(() => {});
+  await execSql(`ALTER TABLE employee_profiles ADD COLUMN IF NOT EXISTS id_proof_type VARCHAR(60) NULL`).catch(() => {});
+  await execSql(`ALTER TABLE employee_profiles ADD COLUMN IF NOT EXISTS id_proof_number VARCHAR(120) NULL`).catch(() => {});
+  await execSql(`ALTER TABLE employee_profiles ADD COLUMN IF NOT EXISTS kyc_document_url TEXT NULL`).catch(() => {});
+  pendingProfileColsReady = true;
+}
+
 router.get(
   '/pending-signups',
   requirePermission('core.manage', 'people.manage'),
   async (req: AuthenticatedRequest, res: Response) => {
+    await ensurePendingProfileCols();
     const tid = req.tenant!.tenantId;
     const rows = await queryRows<RowDataPacket[]>(
       `SELECT m.id AS membership_id, m.user_id, m.employee_id, m.account_status, m.created_at,
@@ -1220,7 +1234,7 @@ router.get(
        JOIN users u ON u.id = m.user_id
        LEFT JOIN employees e ON e.id = m.employee_id
        LEFT JOIN employee_profiles p ON p.employee_id = e.id
-       WHERE m.tenant_id = ? AND m.account_status = 'PENDING'
+       WHERE m.tenant_id = ? AND m.account_status IN ('PENDING', 'HOLD')
        ORDER BY m.id DESC`,
       [tid]
     );
@@ -1237,10 +1251,11 @@ router.post(
   '/pending-signups/:membershipId/approve',
   requirePermission('core.manage', 'people.manage'),
   async (req: AuthenticatedRequest, res: Response) => {
+    await ensurePendingProfileCols();
     const tid = req.tenant!.tenantId;
     const membershipId = Number(req.params.membershipId);
     const [mem] = await queryRows<RowDataPacket[]>(
-      `SELECT id, user_id, employee_id, role_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status = 'PENDING' LIMIT 1`,
+      `SELECT id, user_id, employee_id, role_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
       [tid, membershipId]
     );
     if (!mem) {
@@ -1276,13 +1291,37 @@ router.post(
 );
 
 router.post(
-  '/pending-signups/:membershipId/reject',
+  '/pending-signups/:membershipId/hold',
   requirePermission('core.manage', 'people.manage'),
   async (req: AuthenticatedRequest, res: Response) => {
+    await ensurePendingProfileCols();
     const tid = req.tenant!.tenantId;
     const membershipId = Number(req.params.membershipId);
     const [mem] = await queryRows<RowDataPacket[]>(
-      `SELECT id, employee_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status = 'PENDING' LIMIT 1`,
+      `SELECT id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
+      [tid, membershipId]
+    );
+    if (!mem) {
+      res.status(404).json({ error: 'Pending signup not found' });
+      return;
+    }
+    await execSql(`UPDATE memberships SET account_status = 'HOLD' WHERE tenant_id = ? AND id = ?`, [
+      tid,
+      membershipId,
+    ]);
+    res.json({ ok: true });
+  }
+);
+
+router.post(
+  '/pending-signups/:membershipId/reject',
+  requirePermission('core.manage', 'people.manage'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    await ensurePendingProfileCols();
+    const tid = req.tenant!.tenantId;
+    const membershipId = Number(req.params.membershipId);
+    const [mem] = await queryRows<RowDataPacket[]>(
+      `SELECT id, employee_id FROM memberships WHERE tenant_id = ? AND id = ? AND account_status IN ('PENDING', 'HOLD') LIMIT 1`,
       [tid, membershipId]
     );
     if (!mem) {

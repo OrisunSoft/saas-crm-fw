@@ -49,6 +49,10 @@ export async function ensureTenantLimitCols(): Promise<void> {
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS allow_face_kiosk TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS allow_ai_chatbot TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS allow_crm_mail TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS allow_automations TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS allow_recycle_bin TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS allow_website_lead_api TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS allow_employee_signup TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
   tenantLimitColsReady = true;
 }
 

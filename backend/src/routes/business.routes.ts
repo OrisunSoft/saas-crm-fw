@@ -238,4 +238,68 @@ router.put(
   }
 );
 
+router.get('/attendance-methods', async (req: AuthenticatedRequest, res: Response) => {
+  const tid = req.tenant!.tenantId;
+  const rows = await queryRows<RowDataPacket[]>(
+    `SELECT
+       COUNT(*) AS total,
+       COALESCE(MAX(allow_face), 1) AS allow_face,
+       COALESCE(MAX(allow_gps), 1) AS allow_gps,
+       COALESCE(MAX(allow_biometric), 1) AS allow_biometric,
+       COALESCE(MAX(allow_web), 1) AS allow_web,
+       COALESCE(MAX(require_geofence), 0) AS require_geofence
+     FROM employee_attendance_settings
+     WHERE tenant_id = ?`,
+    [tid]
+  ).catch(() => []);
+  const r = rows[0];
+  res.json({
+    allowFace: r && Number(r.total) > 0 ? Boolean(r.allow_face) : true,
+    allowGps: r && Number(r.total) > 0 ? Boolean(r.allow_gps) : true,
+    allowBiometric: r && Number(r.total) > 0 ? Boolean(r.allow_biometric) : true,
+    allowWeb: r && Number(r.total) > 0 ? Boolean(r.allow_web) : true,
+    requireGeofence: r && Number(r.total) > 0 ? Boolean(r.require_geofence) : false,
+  });
+});
+
+router.put(
+  '/attendance-methods',
+  requirePermission('settings.manage'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const schema = z.object({
+      allowFace: z.boolean(),
+      allowGps: z.boolean(),
+      allowBiometric: z.boolean(),
+      allowWeb: z.boolean(),
+      requireGeofence: z.boolean(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+    const tid = req.tenant!.tenantId;
+    const d = parsed.data;
+    const emps = await queryRows<RowDataPacket[]>(
+      `SELECT id FROM employees WHERE tenant_id = ? AND employment_status NOT IN ('RESIGNED', 'TERMINATED')`,
+      [tid]
+    );
+    for (const emp of emps) {
+      await execSql(
+        `INSERT INTO employee_attendance_settings
+         (employee_id, tenant_id, allow_web, allow_gps, allow_face, allow_biometric, require_geofence, live_tracking_enabled)
+         VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)
+         ON DUPLICATE KEY UPDATE
+           allow_web = VALUES(allow_web),
+           allow_gps = VALUES(allow_gps),
+           allow_face = VALUES(allow_face),
+           allow_biometric = VALUES(allow_biometric),
+           require_geofence = VALUES(require_geofence)`,
+        [emp.id, tid, d.allowWeb, d.allowGps, d.allowFace, d.allowBiometric, d.requireGeofence]
+      );
+    }
+    res.json({ ok: true, updatedEmployees: emps.length, ...d });
+  }
+);
+
 export default router;

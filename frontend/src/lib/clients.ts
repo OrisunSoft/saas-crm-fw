@@ -2,9 +2,9 @@ import { useOutletContext } from 'react-router-dom';
 import { t } from './i18n';
 
 export const MODULES = [
-  { code: 'attendance', name: t('Attendance Management') },
-  { code: 'employee', name: t('Employee Management') },
-  { code: 'crm', name: t('CRM') },
+  { code: 'attendance', name: t('HRMS — Attendance, Shift & Kiosk') },
+  { code: 'employee', name: t('HRMS — Employee, KYC & Payroll') },
+  { code: 'crm', name: t('CRM — Leads, Pipeline & Mail') },
 ] as const;
 
 export type ModuleCode = (typeof MODULES)[number]['code'];
@@ -33,6 +33,10 @@ export interface Client {
   allow_face_kiosk?: boolean;
   allow_ai_chatbot?: boolean;
   allow_crm_mail?: boolean;
+  allow_automations?: boolean;
+  allow_recycle_bin?: boolean;
+  allow_website_lead_api?: boolean;
+  allow_employee_signup?: boolean;
   total_logins: number;
   active_logins: number;
   manager_logins: number;

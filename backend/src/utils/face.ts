@@ -201,6 +201,17 @@ async function readFace(photo: Buffer) {
   return { offset: noseOffset(face.points), template: await describeFace(pixels, face) };
 }
 
+/** Fast multi-face extractor: detects and encodes all faces in a single frame without head-turn delay. */
+export async function readAllFaces(photo: Buffer): Promise<Float32Array[]> {
+  const pixels = await readPhoto(photo);
+  const faces = await findFaces(pixels);
+  const valid = faces.filter((f) => f.width >= 60);
+  if (valid.length === 0) {
+    throw new FaceError('No face found. Look at the camera in good light.');
+  }
+  return Promise.all(valid.map((f) => describeFace(pixels, f)));
+}
+
 /** Reads photos of one person looking straight ahead and returns their average face. */
 export async function readStraightFace(photos: Buffer[]) {
   const faces = await Promise.all(photos.map(readFace));

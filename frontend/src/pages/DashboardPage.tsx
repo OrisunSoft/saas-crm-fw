@@ -212,6 +212,8 @@ export function DashboardPage() {
     hasModule('employee', 'attendance') &&
     hasPermission('employee.view', 'people.view');
   const sales = hasModule('crm') && hasPermission('crm.view');
+  const canManageRequests = hasPermission('core.manage', 'people.manage');
+  const companyCode = tenant.tenantSlug || `PTS-${tenant.tenantId}`;
 
   if (!attendance && !employees && !sales && hasModule('attendance')) {
     return <AttendanceCheckInPage />;
@@ -220,6 +222,31 @@ export function DashboardPage() {
   return (
     <div className="space-y-5">
       <PageHeader title={tenant.tenantName} subtitle={t('Welcome, {name}', { name: user!.fullName })} />
+      {canManageRequests && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-900 px-5 py-3.5 text-white">
+          <div>
+            <p className="text-[11px] text-slate-300">{t('Company Invite Code (Share with employees to join CRM & HRMS):')}</p>
+            <p className="font-mono text-base font-bold tracking-wide">{companyCode}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(companyCode).catch(() => {});
+              }}
+              className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100"
+            >
+              {t('Copy Code')}
+            </button>
+            <Link
+              to="/core/requests"
+              className="rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+            >
+              {t('View Employee Requests')}
+            </Link>
+          </div>
+        </div>
+      )}
       {attendance && <AttendanceCharts />}
       {employees && <EmployeeCharts />}
       {sales && <SalesCharts />}
