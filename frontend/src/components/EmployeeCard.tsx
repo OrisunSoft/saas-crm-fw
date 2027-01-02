@@ -114,6 +114,7 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
   const [ids, setIds] = useState<{ aadhaar: string | null; pan: string | null } | null>(null);
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
+  const [printPreview, setPrintPreview] = useState(false);
 
   const load = () =>
     api
@@ -179,8 +180,6 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
   const status = day && statusInfo(day.status);
 
   if (canView && !details) return <SkeletonRows rows={6} />;
-
-  const [printPreview, setPrintPreview] = useState(false);
 
   const printOnboardingForm = () => {
     setPrintPreview(true);
