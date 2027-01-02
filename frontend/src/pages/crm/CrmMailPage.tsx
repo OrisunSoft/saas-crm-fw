@@ -577,6 +577,12 @@ export function CrmMailPage() {
               <Mail className="h-4 w-4 text-rose-600" />
               {t('Continue with Google (Gmail OAuth 2.0)')}
             </button>
+            <p className="text-center text-[10px] text-slate-400">
+              {t('Google Cloud Authorized Redirect URI:')}{' '}
+              <span className="font-mono select-all text-slate-500">
+                {(import.meta.env.VITE_API_URL ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '') : window.location.origin)}/api/crm/mail/oauth/google/callback
+              </span>
+            </p>
             {oauthSetupUri && (
               <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-[11px] text-blue-950">
                 <p className="font-semibold">{t('Enable 1-Click Google OAuth in backend/.env:')}</p>

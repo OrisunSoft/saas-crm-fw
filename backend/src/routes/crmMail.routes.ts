@@ -429,7 +429,7 @@ router.use(async (_req, _res, next) => {
 });
 router.use(requireAuth, requireTenant, requireModule('crm'));
 
-router.get('/oauth/google/start', requirePermission('crm.manage'), (req: AuthenticatedRequest, res: Response) => {
+router.get('/oauth/google/start', requirePermission('crm.view', 'crm.manage'), (req: AuthenticatedRequest, res: Response) => {
   const redirectUri = oauthRedirectUri(req);
   if (!env.googleOAuth.clientId || !env.googleOAuth.clientSecret) {
     res.json({ configured: false, redirectUri });
@@ -537,7 +537,7 @@ router.get('/account', requirePermission('crm.view'), async (req: AuthenticatedR
   res.json(rows[0] || null);
 });
 
-router.post('/account', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/account', requirePermission('crm.view', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const schema = z.object({
     email: z.string().email(),
     displayName: z.string().min(1).max(150),
@@ -630,7 +630,7 @@ router.post('/account', requirePermission('crm.manage'), async (req: Authenticat
   res.json(saved);
 });
 
-router.delete('/account', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/account', requirePermission('crm.view', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
   await execSql(`DELETE FROM crm_mail_accounts WHERE tenant_id = ? AND user_id = ?`, [
     req.tenant!.tenantId,
     req.user!.id,
@@ -721,7 +721,7 @@ router.get('/threads', requirePermission('crm.view'), async (req: AuthenticatedR
   res.json(mapped);
 });
 
-router.patch('/threads/:id/tags', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/threads/:id/tags', requirePermission('crm.view', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const threadId = Number(req.params.id);
   const parsed = z.object({ tags: z.array(z.string().min(1).max(40)).max(15) }).safeParse(req.body);
   if (!parsed.success) {
@@ -780,7 +780,7 @@ router.get('/threads/:id/messages', requirePermission('crm.view'), async (req: A
 
 router.post(
   '/send',
-  requirePermission('crm.manage'),
+  requirePermission('crm.view', 'crm.manage'),
   upload.array('files', 10),
   enforceStorageLimit,
   async (req: AuthenticatedRequest, res: Response) => {
@@ -983,7 +983,7 @@ router.post(
 // ===================== BULK MAIL SEND =====================
 router.post(
   '/bulk-send',
-  requirePermission('crm.manage'),
+  requirePermission('crm.view', 'crm.manage'),
   upload.array('files', 10),
   enforceStorageLimit,
   async (req: AuthenticatedRequest, res: Response) => {
@@ -1171,7 +1171,7 @@ router.post(
 );
 
 // ===================== FOLLOW-UP ON MAIL =====================
-router.post('/threads/:id/followup', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/threads/:id/followup', requirePermission('crm.view', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const tid = req.tenant!.tenantId;
   const uid = req.user!.id;
   const threadId = Number(req.params.id);
@@ -1242,7 +1242,7 @@ router.post('/threads/:id/followup', requirePermission('crm.manage'), async (req
 // ===================== SAVE ATTACHMENT TO CRM DOCUMENTS =====================
 router.post(
   '/attachments/:id/save-to-crm',
-  requirePermission('crm.manage'),
+  requirePermission('crm.view', 'crm.manage'),
   async (req: AuthenticatedRequest, res: Response) => {
     const tid = req.tenant!.tenantId;
     const uid = req.user!.id;
@@ -1362,7 +1362,7 @@ router.get('/templates', requirePermission('crm.view'), async (req: Authenticate
   res.json(rows);
 });
 
-router.post('/templates', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/templates', requirePermission('crm.view', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const parsed = z
     .object({ title: z.string().min(1).max(150), subject: z.string().min(1).max(255), body: z.string().min(1) })
     .safeParse(req.body);
@@ -1377,7 +1377,7 @@ router.post('/templates', requirePermission('crm.manage'), async (req: Authentic
   res.status(201).json({ id: r.insertId });
 });
 
-router.patch('/templates/:id', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/templates/:id', requirePermission('crm.view', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
   const parsed = z
     .object({ title: z.string().min(1).max(150), subject: z.string().min(1).max(255), body: z.string().min(1) })
     .safeParse(req.body);
@@ -1392,7 +1392,7 @@ router.patch('/templates/:id', requirePermission('crm.manage'), async (req: Auth
   res.json({ ok: true });
 });
 
-router.delete('/templates/:id', requirePermission('crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/templates/:id', requirePermission('crm.view', 'crm.manage'), async (req: AuthenticatedRequest, res: Response) => {
   await execSql(`DELETE FROM crm_mail_templates WHERE tenant_id = ? AND id = ?`, [
     req.tenant!.tenantId,
     Number(req.params.id),
