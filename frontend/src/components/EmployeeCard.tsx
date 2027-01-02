@@ -167,7 +167,8 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
   if (canView && !details) return <SkeletonRows rows={6} />;
 
   return (
-    <article className="card overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm">
+    <>
+    <article className="card overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm print:hidden">
       <header className="metal-dark flex items-center gap-4 p-5 text-white">
         <div className="relative">
           <Avatar
@@ -407,5 +408,112 @@ export function EmployeeCard({ employeeId, day, onChanged }: {
         )}
       </Modal>
     </article>
+
+    {/* Standard Printable Employee Onboarding & KYC Form (shown only on Print) */}
+    {emp && (
+      <section className="hidden print:block bg-white text-slate-900 p-6 text-xs">
+        <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4 mb-5">
+          <div className="flex items-center gap-3">
+            {tenant?.logoUrl && (
+              <img src={tenant.logoUrl} alt={tenant.tenantName} className="h-14 w-auto max-w-[140px] object-contain" />
+            )}
+            <div>
+              <h1 className="text-lg font-bold uppercase tracking-wide">{tenant?.tenantName || 'Company'}</h1>
+              <p className="text-[11px] text-slate-600">{t('Employee Onboarding & KYC Record Form')}</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="font-mono font-bold text-sm">{emp.employee_code}</p>
+            <p className="text-[11px] text-slate-500">{t('Printed')}: {new Date().toLocaleDateString()}</p>
+          </div>
+        </div>
+
+        <div className="flex items-start justify-between gap-6 mb-5">
+          <table className="w-full border-collapse border border-slate-300 text-xs">
+            <tbody>
+              <tr>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold w-40">{t('Full Name')}</td>
+                <td className="border border-slate-300 px-3 py-2">{name}</td>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold w-36">{t('Employee Code')}</td>
+                <td className="border border-slate-300 px-3 py-2 font-mono">{emp.employee_code}</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Phone')}</td>
+                <td className="border border-slate-300 px-3 py-2">{emp.phone || '—'}</td>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Email')}</td>
+                <td className="border border-slate-300 px-3 py-2">{email || '—'}</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Branch')}</td>
+                <td className="border border-slate-300 px-3 py-2">{emp.branch_name || '—'}</td>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Department')}</td>
+                <td className="border border-slate-300 px-3 py-2">{emp.department_name || '—'}</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Designation')}</td>
+                <td className="border border-slate-300 px-3 py-2">{emp.designation_name || '—'}</td>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Joining Date')}</td>
+                <td className="border border-slate-300 px-3 py-2">{emp.joining_date?.slice(0, 10) || '—'}</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Shift')}</td>
+                <td className="border border-slate-300 px-3 py-2">{emp.shift_name || '—'}</td>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Reporting Manager')}</td>
+                <td className="border border-slate-300 px-3 py-2">{emp.reporting_manager_name || '—'}</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Aadhaar Number')}</td>
+                <td className="border border-slate-300 px-3 py-2 font-mono">{inGroups(ids?.aadhaar ?? emp.aadhaar_masked ?? '') || '—'}</td>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('PAN Number')}</td>
+                <td className="border border-slate-300 px-3 py-2 font-mono">{ids?.pan ?? emp.pan_masked ?? '—'}</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 bg-slate-50 px-3 py-2 font-semibold">{t('Address')}</td>
+                <td colSpan={3} className="border border-slate-300 px-3 py-2">{emp.address || '—'}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="shrink-0 w-28 h-32 border border-slate-400 flex items-center justify-center overflow-hidden bg-slate-50">
+            {emp.profile_photo ? (
+              <img src={emp.profile_photo} alt={name} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-[10px] text-slate-400 text-center px-2">{t('Passport Photo')}</span>
+            )}
+          </div>
+        </div>
+
+        <h2 className="font-bold uppercase text-[11px] text-slate-700 mb-2">{t('Emergency Contacts')}</h2>
+        <table className="w-full border-collapse border border-slate-300 text-xs mb-8">
+          <thead>
+            <tr className="bg-slate-50">
+              <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Name')}</th>
+              <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Relationship')}</th>
+              <th className="border border-slate-300 px-3 py-1.5 text-left">{t('Phone')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {details!.emergencyContacts.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="border border-slate-300 px-3 py-2 text-slate-400">{t('None listed')}</td>
+              </tr>
+            ) : (
+              details!.emergencyContacts.map((c) => (
+                <tr key={c.id}>
+                  <td className="border border-slate-300 px-3 py-1.5">{c.contact_name}</td>
+                  <td className="border border-slate-300 px-3 py-1.5">{c.relationship}</td>
+                  <td className="border border-slate-300 px-3 py-1.5">{c.phone}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+
+        <div className="grid grid-cols-2 gap-12 pt-10 text-xs">
+          <div className="border-t border-slate-700 pt-2 text-center font-medium">{t('Employee Signature & Date')}</div>
+          <div className="border-t border-slate-700 pt-2 text-center font-medium">{t('Authorized HR / Admin Signature')}</div>
+        </div>
+      </section>
+    )}
+    </>
   );
 }

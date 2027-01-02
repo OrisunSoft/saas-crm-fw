@@ -37,6 +37,14 @@ const INDIA_RATES = {
 function LogoCard({ logoUrl, onChanged }: { logoUrl: string | null; onChanged: () => void }) {
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [offsetX, setOffsetX] = useState(0);
+  const [offsetY, setOffsetY] = useState(0);
+  const [aspect, setAspect] = useState<'wide' | 'square'>('wide');
+  const [bgColor, setBgColor] = useState<string>('#ffffff');
+  const [uploading, setUploading] = useState(false);
+
   const send = async (request: Promise<unknown>, text: string) => {
     try {
       await request;
@@ -46,17 +54,62 @@ function LogoCard({ logoUrl, onChanged }: { logoUrl: string | null; onChanged: (
       toast(errorMessage(err), 'error');
     }
   };
-  const upload = (file?: File) => {
+  const openCropper = (file?: File) => {
     if (!file) return;
-    const form = new FormData();
-    form.append('file', file);
-    send(api.post('/business/logo', form), t('Logo saved'));
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCropSrc(String(reader.result));
+      setZoom(1);
+      setOffsetX(0);
+      setOffsetY(0);
+    };
+    reader.readAsDataURL(file);
+  };
+  const uploadCropped = async () => {
+    if (!cropSrc) return;
+    setUploading(true);
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Image failed to load'));
+        img.src = cropSrc;
+      });
+      const outW = aspect === 'wide' ? 640 : 400;
+      const outH = aspect === 'wide' ? 280 : 400;
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d')!;
+      const scale = Math.min(outW / img.width, outH / img.height) * zoom;
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const dx = (outW - drawW) / 2 + (offsetX / 100) * outW;
+      const dy = (outH - drawH) / 2 + (offsetY / 100) * outH;
+      ctx.clearRect(0, 0, outW, outH);
+      if (bgColor && bgColor !== 'transparent') {
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, outW, outH);
+      }
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Crop failed'))), 'image/png')
+      );
+      const form = new FormData();
+      form.append('file', blob, 'logo.png');
+      await send(api.post('/business/logo', form), t('Logo cropped & saved'));
+      setCropSrc(null);
+    } catch (err) {
+      toast(errorMessage(err, t('Could not crop logo')), 'error');
+    } finally {
+      setUploading(false);
+    }
   };
   return (
     <Card className="p-5">
       <h2 className="text-base font-semibold">{t('Logo')}</h2>
       <p className="mt-0.5 text-xs text-slate-500">
-        {t('Shown in the menu, on the kiosk and on every payslip. JPG, PNG or WebP.')}
+        {t('Shown in the navbar, on the kiosk, on employee forms, and on every payslip. JPG, PNG or WebP.')}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-5">
         <div className="grid h-28 w-44 place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">
@@ -68,7 +121,7 @@ function LogoCard({ logoUrl, onChanged }: { logoUrl: string | null; onChanged: (
         </div>
         <div className="flex gap-2">
           <button onClick={() => input.current!.click()} className={primaryButton}>
-            <ImageUp className="h-4 w-4" /> {logoUrl ? t('Change logo') : t('Upload logo')}
+            <ImageUp className="h-4 w-4" /> {logoUrl ? t('Change & Crop Logo') : t('Upload & Crop Logo')}
           </button>
           {logoUrl && (
             <button
@@ -86,11 +139,126 @@ function LogoCard({ logoUrl, onChanged }: { logoUrl: string | null; onChanged: (
           accept="image/png,image/jpeg,image/webp"
           hidden
           onChange={(e) => {
-            upload(e.target.files?.[0]);
+            openCropper(e.target.files?.[0]);
             e.target.value = '';
           }}
         />
       </div>
+
+      <Modal open={Boolean(cropSrc)} onClose={() => setCropSrc(null)} title={t('Crop Business Logo')}>
+        {cropSrc && (
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAspect('wide')}
+                  className={`rounded-lg px-3 py-1.5 font-medium ${aspect === 'wide' ? 'bg-slate-900 text-white' : 'border border-slate-200 text-slate-700'}`}
+                >
+                  {t('Wide Header (16:7)')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAspect('square')}
+                  className={`rounded-lg px-3 py-1.5 font-medium ${aspect === 'square' ? 'bg-slate-900 text-white' : 'border border-slate-200 text-slate-700'}`}
+                >
+                  {t('Square Icon (1:1)')}
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-600">{t('Background')}:</span>
+                {[
+                  { label: t('White'), value: '#ffffff' },
+                  { label: t('Black'), value: '#09090b' },
+                  { label: t('Transparent'), value: 'transparent' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setBgColor(opt.value)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium ${
+                      bgColor === opt.value ? 'bg-slate-900 text-white' : 'border border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <input
+                  type="color"
+                  value={bgColor === 'transparent' ? '#ffffff' : bgColor}
+                  onChange={(e) => setBgColor(e.target.value)}
+                  title={t('Pick custom background color')}
+                  className="h-7 w-7 cursor-pointer rounded border border-slate-200 p-0.5"
+                />
+              </div>
+            </div>
+            <div className="flex justify-center rounded-xl border border-slate-200 bg-slate-100 p-4">
+              <div
+                className={`relative overflow-hidden border-2 border-dashed border-slate-900 ${
+                  aspect === 'wide' ? 'h-36 w-80' : 'h-48 w-48'
+                }`}
+                style={{ backgroundColor: bgColor === 'transparent' ? undefined : bgColor }}
+              >
+                <img
+                  src={cropSrc}
+                  alt="Crop preview"
+                  className="pointer-events-none h-full w-full object-contain"
+                  style={{
+                    transform: `translate(${offsetX}%, ${offsetY}%) scale(${zoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="block">
+                <span className="font-medium text-slate-700">{t('Zoom')}: {zoom.toFixed(2)}x</span>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="3"
+                  step="0.05"
+                  value={zoom}
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                  className="w-full"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="font-medium text-slate-700">{t('Horizontal')}</span>
+                  <input
+                    type="range"
+                    min="-50"
+                    max="50"
+                    value={offsetX}
+                    onChange={(e) => setOffsetX(Number(e.target.value))}
+                    className="w-full"
+                  />
+                </label>
+                <label className="block">
+                  <span className="font-medium text-slate-700">{t('Vertical')}</span>
+                  <input
+                    type="range"
+                    min="-50"
+                    max="50"
+                    value={offsetY}
+                    onChange={(e) => setOffsetY(Number(e.target.value))}
+                    className="w-full"
+                  />
+                </label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setCropSrc(null)} className={plainButton}>
+                {t('Cancel')}
+              </button>
+              <button type="button" disabled={uploading} onClick={uploadCropped} className={primaryButton}>
+                {uploading ? t('Saving...') : t('Crop & Upload Logo')}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </Card>
   );
 }
