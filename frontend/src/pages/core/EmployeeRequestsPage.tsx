@@ -98,14 +98,35 @@ export function EmployeeRequestsPage() {
               <p className="font-mono text-base font-bold tracking-wide">{companyCode}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={copyCode}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100"
-          >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? t('Copied') : t('Copy Code')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={copyCode}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? t('Copied') : t('Copy Code')}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const link = `${window.location.origin}/login?invite=${encodeURIComponent(companyCode)}`;
+                await navigator.clipboard.writeText(link).catch(() => {});
+                toast(t('Invite link copied!'), 'success');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+            >
+              <Copy className="h-3.5 w-3.5" /> {t('Copy Invite Link')}
+            </button>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(`Join ${tenant?.tenantName || 'our company'} on Founders Workplace!\nCompany Code: ${companyCode}\nSign up link: ${window.location.origin}/login?invite=${companyCode}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
+            >
+              {t('Share on WhatsApp')}
+            </a>
+          </div>
         </Card>
       )}
 

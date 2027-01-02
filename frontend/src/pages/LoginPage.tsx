@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DisplaySettings } from '../components/DisplaySettings';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -26,6 +26,8 @@ export function LoginPage({ portal = 'client' }: { portal?: 'client' | 'admin' |
   const { login } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const inviteCode = searchParams.get('invite')?.trim() || '';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -33,10 +35,10 @@ export function LoginPage({ portal = 'client' }: { portal?: 'client' | 'admin' |
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
-  const [showSignup, setShowSignup] = useState(false);
+  const [showSignup, setShowSignup] = useState(Boolean(inviteCode));
   const [signupBusy, setSignupBusy] = useState(false);
   const [signupForm, setSignupForm] = useState({
-    companyCode: '',
+    companyCode: inviteCode,
     fullName: '',
     email: '',
     phone: '',

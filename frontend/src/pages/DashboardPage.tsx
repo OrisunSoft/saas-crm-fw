@@ -238,6 +238,24 @@ export function DashboardPage() {
             >
               {t('Copy Code')}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const url = `${window.location.origin}/login?invite=${encodeURIComponent(companyCode)}`;
+                navigator.clipboard.writeText(url).catch(() => {});
+              }}
+              className="rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+            >
+              {t('Copy Invite Link')}
+            </button>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(`Join ${tenant.tenantName} on Founders Workplace!\nCompany Code: ${companyCode}\nSign up link: ${window.location.origin}/login?invite=${companyCode}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
+            >
+              {t('Share on WhatsApp')}
+            </a>
             <Link
               to="/core/requests"
               className="rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
