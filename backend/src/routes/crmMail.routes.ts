@@ -343,11 +343,15 @@ async function syncGmailLast50(
 }
 
 function oauthRedirectUri(req: Request) {
-  if (env.googleOAuth.redirectUri && env.googleOAuth.redirectUri.includes('/api/crm/mail/oauth/google/callback')) {
+  const host = (req.get('host') || 'localhost:4000').replace('127.0.0.1', 'localhost');
+  const isLocal = host.startsWith('localhost') || host.startsWith('127.0.0.1');
+  if (isLocal && env.googleOAuth.redirectUri) {
+    return env.googleOAuth.redirectUri;
+  }
+  if (!isLocal && env.googleOAuth.redirectUri && env.googleOAuth.redirectUri.startsWith('https://')) {
     return env.googleOAuth.redirectUri;
   }
   const proto = String(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
-  const host = (req.get('host') || 'localhost:4000').replace('127.0.0.1', 'localhost');
   return `${proto}://${host}/api/crm/mail/oauth/google/callback`;
 }
 
