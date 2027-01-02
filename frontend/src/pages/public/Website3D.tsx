@@ -94,57 +94,178 @@ function Tilt3DCard({
   );
 }
 
-/** 3D Rotating Business Growth Cube & Orbiting Telemetry Stack. */
-function Hero3DGrowthPrism() {
-  return (
-    <div className="fw-3d-scene relative mx-auto flex h-[340px] w-full max-w-[420px] items-center justify-center sm:h-[390px]">
-      {/* Metallic silver ambient glow */}
-      <div className="pointer-events-none absolute h-64 w-64 rounded-full bg-gradient-to-tr from-zinc-500/20 via-white/15 to-zinc-700/10 blur-3xl" />
+/** Interactive Draggable & Movable 3D Metallic Dice + Orbiting Telemetry Stack. */
+const DICE_FACES = [
+  {
+    face: 1,
+    transform: 'translateZ(84px)',
+    label: 'GROWTH',
+    metric: '+340%',
+    sub: 'Team Velocity',
+    pips: [4],
+  },
+  {
+    face: 6,
+    transform: 'rotateY(180deg) translateZ(84px)',
+    label: 'ATTENDANCE',
+    metric: '4-Pin',
+    sub: 'Satellite Geofence',
+    pips: [0, 2, 3, 5, 6, 8],
+  },
+  {
+    face: 3,
+    transform: 'rotateY(90deg) translateZ(84px)',
+    label: 'CRM FUNNEL',
+    metric: '7-Stage',
+    sub: 'Website Lead API',
+    pips: [0, 4, 8],
+  },
+  {
+    face: 4,
+    transform: 'rotateY(-90deg) translateZ(84px)',
+    label: 'PAYROLL',
+    metric: '1-Click',
+    sub: 'Auto PDF Payslips',
+    pips: [0, 2, 6, 8],
+  },
+  {
+    face: 2,
+    transform: 'rotateX(90deg) translateZ(84px)',
+    label: 'AI ENGINE',
+    metric: '4 Langs',
+    sub: 'EN · HI · MR · GU',
+    pips: [0, 8],
+  },
+  {
+    face: 5,
+    transform: 'rotateX(-90deg) translateZ(84px)',
+    label: 'SECURITY',
+    metric: 'RBAC',
+    sub: 'Multi-Tenant Vault',
+    pips: [0, 2, 4, 6, 8],
+  },
+] as const;
 
-      {/* Orbiting 3D Rings */}
-      <div className="fw-orbit-ring pointer-events-none absolute h-72 w-72 rounded-full border border-zinc-400/35 sm:h-80 sm:w-80" />
+const FACE_TARGETS: Record<number, { rx: number; ry: number }> = {
+  1: { rx: -12, ry: 18 },
+  2: { rx: -90, ry: 12 },
+  3: { rx: -10, ry: -90 },
+  4: { rx: -10, ry: 90 },
+  5: { rx: 90, ry: 12 },
+  6: { rx: -12, ry: 180 },
+};
+
+function Hero3DGrowthPrism() {
+  const [rot, setRot] = useState({ x: -18, y: 28 });
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const [activeFace, setActiveFace] = useState<number>(1);
+  const dragRef = useRef<{ x: number; y: number; rx: number; ry: number; ox: number; oy: number } | null>(null);
+
+  useEffect(() => {
+    if (dragging) return;
+    const id = setInterval(() => {
+      setRot((r) => ({ x: r.x, y: r.y + 0.45 }));
+    }, 30);
+    return () => clearInterval(id);
+  }, [dragging]);
+
+  const rollDice = () => {
+    const next = Math.floor(Math.random() * 6) + 1;
+    setActiveFace(next);
+    const target = FACE_TARGETS[next];
+    setRot({ x: target.rx + 360, y: target.ry + 360 });
+    setOffset({ x: 0, y: 0 });
+  };
+
+  const activeInfo = DICE_FACES.find((f) => f.face === activeFace) ?? DICE_FACES[0];
+
+  return (
+    <div className="fw-3d-scene relative mx-auto flex h-[370px] w-full max-w-[440px] flex-col items-center justify-center select-none sm:h-[420px]">
+      {/* 3D Isometric Floor Pattern */}
       <div
-        className="fw-orbit-ring pointer-events-none absolute h-56 w-56 rounded-full border border-dashed border-white/25 sm:h-64 sm:w-64"
+        className="pointer-events-none absolute inset-x-4 bottom-8 h-36 rounded-full opacity-50"
+        style={{
+          background: 'radial-gradient(circle, rgba(255,255,255,0.16) 0%, transparent 70%)',
+          transform: 'perspective(600px) rotateX(68deg)',
+        }}
+      />
+      <div className="fw-orbit-ring pointer-events-none absolute h-72 w-72 rounded-full border border-zinc-400/30 sm:h-80 sm:w-80" />
+      <div
+        className="fw-orbit-ring pointer-events-none absolute h-56 w-56 rounded-full border border-dashed border-white/20 sm:h-64 sm:w-64"
         style={{ animationDelay: '1.2s' }}
       />
 
-      {/* 3D Rotating Cube */}
-      <div className="fw-3d-cube relative h-40 w-40 sm:h-44 sm:w-44">
-        {[
-          { transform: 'translateZ(88px)', label: 'GROWTH', metric: '+340%', sub: 'Team Velocity' },
-          { transform: 'rotateY(180deg) translateZ(88px)', label: 'ATTENDANCE', metric: '99.4%', sub: '4-Pin Geofence' },
-          { transform: 'rotateY(90deg) translateZ(88px)', label: 'CRM', metric: '7-Stage', sub: 'Lead Funnel' },
-          { transform: 'rotateY(-90deg) translateZ(88px)', label: 'PAYROLL', metric: '1-Click', sub: 'Auto Payslips' },
-          { transform: 'rotateX(90deg) translateZ(88px)', label: 'AI ENGINE', metric: '4 Langs', sub: 'EN · HI · MR · GU' },
-          { transform: 'rotateX(-90deg) translateZ(88px)', label: 'SECURITY', metric: 'RBAC', sub: 'Multi-Tenant' },
-        ].map((face) => (
+      {/* Movable & Draggable 3D Metallic Die */}
+      <div
+        onPointerDown={(e) => {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          setDragging(true);
+          dragRef.current = { x: e.clientX, y: e.clientY, rx: rot.x, ry: rot.y, ox: offset.x, oy: offset.y };
+        }}
+        onPointerMove={(e) => {
+          if (!dragging || !dragRef.current) return;
+          const dx = e.clientX - dragRef.current.x;
+          const dy = e.clientY - dragRef.current.y;
+          setRot({ x: dragRef.current.rx - dy * 0.55, y: dragRef.current.ry + dx * 0.55 });
+          setOffset({
+            x: Math.max(-36, Math.min(36, dragRef.current.ox + dx * 0.18)),
+            y: Math.max(-24, Math.min(24, dragRef.current.oy + dy * 0.18)),
+          });
+        }}
+        onPointerUp={() => {
+          setDragging(false);
+          dragRef.current = null;
+        }}
+        style={{
+          transform: `translate3d(${offset.x}px, ${offset.y}px, 0) rotateX(${rot.x}deg) rotateY(${rot.y}deg)`,
+          transformStyle: 'preserve-3d',
+          transition: dragging ? 'none' : 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+        className="relative h-40 w-40 cursor-grab active:cursor-grabbing touch-none sm:h-44 sm:w-44"
+        title="Drag to spin & move 3D Die"
+      >
+        {DICE_FACES.map((face) => (
           <div
-            key={face.label}
+            key={face.face}
             style={{ transform: face.transform }}
-            className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border border-zinc-300/40 bg-gradient-to-br from-zinc-900/95 via-neutral-950/95 to-zinc-800/90 p-3 text-center shadow-[0_0_30px_rgba(255,255,255,0.08)] backdrop-blur-md"
+            className="absolute inset-0 flex flex-col items-center justify-between rounded-2xl border border-zinc-300/45 bg-gradient-to-br from-zinc-900/95 via-neutral-950/95 to-zinc-800/95 p-3.5 text-center shadow-[0_0_32px_rgba(255,255,255,0.1)] backdrop-blur-md"
           >
-            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-              {face.label}
-            </span>
-            <span className="mt-1 bg-gradient-to-b from-white via-zinc-200 to-zinc-400 bg-clip-text text-2xl font-black tracking-tight text-transparent">
-              {face.metric}
-            </span>
-            <span className="mt-0.5 text-[10px] font-medium text-zinc-300">{face.sub}</span>
+            <div className="grid w-full grid-cols-3 gap-1 opacity-45">
+              {Array.from({ length: 9 }).map((_, idx) => (
+                <span key={idx} className="flex items-center justify-center h-2">
+                  {(face.pips as readonly number[]).includes(idx) && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-b from-white to-zinc-400 shadow-[0_0_4px_rgba(255,255,255,0.8)]" />
+                  )}
+                </span>
+              ))}
+            </div>
+            <div>
+              <span className="block text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                {face.label}
+              </span>
+              <span className="mt-0.5 block bg-gradient-to-b from-white via-zinc-200 to-zinc-400 bg-clip-text text-xl font-black tracking-tight text-transparent sm:text-2xl">
+                {face.metric}
+              </span>
+              <span className="block text-[10px] font-medium text-zinc-300">{face.sub}</span>
+            </div>
+            <span className="font-mono text-[9px] text-zinc-500">DIE #{face.face}</span>
           </div>
         ))}
       </div>
 
-      {/* Floating 3D KPI Pills */}
-      <div className="fw-3d-float absolute -left-2 top-6 rounded-xl border border-white/20 bg-zinc-900/90 px-3.5 py-2 shadow-2xl backdrop-blur-md sm:left-0">
-        <p className="text-[9px] font-semibold uppercase tracking-widest text-zinc-400">Live Staff</p>
-        <p className="text-sm font-bold text-white">GPS + Face Kiosk</p>
-      </div>
-      <div
-        className="fw-3d-float absolute -right-2 bottom-6 rounded-xl border border-white/20 bg-white/95 px-3.5 py-2 text-neutral-950 shadow-2xl sm:right-0"
-        style={{ animationDelay: '1.8s' }}
-      >
-        <p className="text-[9px] font-semibold uppercase tracking-widest text-zinc-500">Revenue</p>
-        <p className="text-sm font-bold text-neutral-950">CRM + GST Billing</p>
+      {/* Interactive Controls below 3D Die */}
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-2 z-10">
+        <button
+          type="button"
+          onClick={rollDice}
+          className="rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-white hover:text-neutral-950"
+        >
+          Roll 3D Die · {activeInfo.label}
+        </button>
+        <span className="rounded-full border border-white/10 bg-zinc-900/80 px-3 py-1.5 text-[10px] text-zinc-400">
+          Drag die to rotate &amp; move
+        </span>
       </div>
     </div>
   );
@@ -157,8 +278,7 @@ export function Website3D() {
   const [catOpen, setCatOpen] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaModal, setPwaModal] = useState(false);
-  const [billingYearly, setBillingYearly] = useState(true);
-  const [teamSize, setTeamSize] = useState(50);
+  const [selectedModuleIdx, setSelectedModuleIdx] = useState(0);
   const [contactSent, setContactSent] = useState(false);
   const [contactBusy, setContactBusy] = useState(false);
   const [contactError, setContactError] = useState('');
@@ -268,10 +388,10 @@ export function Website3D() {
               );
             })}
             <Link
-              to="/site/pricing"
+              to="/site/features"
               className="rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/10 hover:text-white"
             >
-              Pricing
+              Architecture
             </Link>
             <Link
               to="/site/contact"
@@ -629,65 +749,109 @@ export function Website3D() {
             </div>
           </section>
 
-          {/* LIGHT SILVER-WHITE CONTRAST SECTION: 3D BUSINESS GROWTH SHOWCASE */}
-          <section className="bg-gradient-to-b from-zinc-100 via-white to-zinc-100 px-4 py-16 text-neutral-950 sm:px-6 lg:py-24">
-            <div className="mx-auto max-w-7xl">
+          {/* LIGHT SILVER-WHITE CONTRAST SECTION: SCROLL-DRIVEN 3D ARCHITECTURAL STORYLINE (NO UNIFORM CARDS) */}
+          <section className="fw-3d-grid-light relative overflow-x-hidden bg-gradient-to-b from-zinc-100 via-white to-zinc-100 px-4 py-16 text-neutral-950 sm:px-6 lg:py-24">
+            <div className="mx-auto max-w-6xl">
               <ReelSection className="text-center">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-600 shadow-sm">
-                  <TrendingUp className="h-3 w-3" /> Complete Architecture
+                  <TrendingUp className="h-3 w-3" /> Scroll-Driven 3D Architecture
                 </span>
                 <h2 className="mt-3 text-3xl font-black tracking-tight text-neutral-950 sm:text-4xl">
-                  Built for Founders Who Demand Speed & Control
+                  Built for Founders Who Demand Speed &amp; Control
                 </h2>
                 <p className="mx-auto mt-3 max-w-2xl text-sm text-zinc-600">
-                  Every module connects seamlessly—from morning face-kiosk check-ins and field GPS trails to closed CRM
-                  deals and automated monthly payslips.
+                  As you scroll, each core pillar unfolds in 3D depth—connecting morning face-kiosk punches and field
+                  GPS trails straight to CRM deals and automated payroll.
                 </p>
               </ReelSection>
 
-              <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-                {SITE_PAGES.slice(0, 8).map((page) => (
-                  <ReelSection key={page.slug}>
-                    <Tilt3DCard className="h-full">
-                      <Link
-                        to={`/site/${page.slug}`}
-                        className="group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition-shadow hover:shadow-xl"
-                      >
-                        <div className="relative h-40 overflow-hidden bg-zinc-900">
-                          <img
-                            src={page.heroImage}
-                            alt={page.navTitle}
-                            className="h-full w-full object-cover grayscale contrast-125 transition-transform duration-500 group-hover:scale-105"
-                          />
-                          <span className="absolute left-3 top-3 rounded-full bg-neutral-950/85 px-2.5 py-0.5 text-[10px] font-semibold text-white">
-                            {page.badge}
-                          </span>
+              <div className="mt-14 space-y-16 sm:space-y-24">
+                {SITE_PAGES.slice(0, 6).map((page, idx) => {
+                  const flipped = idx % 2 === 1;
+                  return (
+                    <ReelSection key={page.slug}>
+                      <div className="grid items-center gap-8 lg:grid-cols-12">
+                        {/* 3D Floating Monolith Stage */}
+                        <div className={`lg:col-span-6 ${flipped ? 'lg:order-2' : ''}`}>
+                          <Tilt3DCard>
+                            <Link
+                              to={`/site/${page.slug}`}
+                              className="group relative block overflow-hidden rounded-3xl border border-zinc-300 bg-neutral-950 p-3 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)]"
+                              style={{
+                                transform: `perspective(1200px) rotateY(${flipped ? '-6deg' : '6deg'})`,
+                              }}
+                            >
+                              <div className="relative h-56 overflow-hidden rounded-2xl sm:h-64">
+                                <img
+                                  src={page.heroImage}
+                                  alt={page.navTitle}
+                                  className="h-full w-full object-cover grayscale contrast-125 transition-transform duration-700 group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/90 via-neutral-950/20 to-transparent" />
+                                <span className="absolute left-3 top-3 rounded-full border border-white/25 bg-neutral-950/80 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-md">
+                                  {page.badge}
+                                </span>
+                                <span className="absolute bottom-3 right-4 font-mono text-3xl font-black text-white/30">
+                                  {String(idx + 1).padStart(2, '0')}
+                                </span>
+                              </div>
+                            </Link>
+                          </Tilt3DCard>
                         </div>
-                        <div className="flex flex-1 flex-col p-4">
-                          <h3 className="text-sm font-bold text-neutral-950">{page.navTitle}</h3>
-                          <p className="mt-1.5 flex-1 text-xs leading-relaxed text-zinc-600">{page.subtitle}</p>
-                          <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-neutral-950">
-                            Open Module <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-                          </span>
+
+                        {/* Editorial Feature Narrative (Not a card!) */}
+                        <div className={`space-y-4 px-1 ${flipped ? 'lg:order-1' : ''} lg:col-span-6`}>
+                          <div className="flex items-center gap-3">
+                            <span className="font-mono text-xs font-bold tracking-widest text-zinc-400">
+                              PILLAR {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <span className="h-px flex-1 bg-zinc-300" />
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                              {page.category}
+                            </span>
+                          </div>
+                          <h3 className="text-2xl font-black tracking-tight text-neutral-950 sm:text-3xl break-words">
+                            {page.navTitle}
+                          </h3>
+                          <p className="text-sm leading-relaxed text-zinc-600 break-words">{page.subtitle}</p>
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {page.highlights.slice(0, 3).map((h) => (
+                              <span
+                                key={h.title}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1 text-[11px] font-medium text-zinc-800 shadow-xs"
+                              >
+                                <Check className="h-3 w-3 text-neutral-950" />
+                                <span>{h.title}</span>
+                              </span>
+                            ))}
+                          </div>
+                          <div className="pt-2">
+                            <Link
+                              to={`/site/${page.slug}`}
+                              className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-950 hover:underline"
+                            >
+                              Explore {page.navTitle} <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                          </div>
                         </div>
-                      </Link>
-                    </Tilt3DCard>
-                  </ReelSection>
-                ))}
+                      </div>
+                    </ReelSection>
+                  );
+                })}
               </div>
             </div>
           </section>
 
-          {/* DARK OBSIDIAN SECTION: ALL 20+ DEDICATED PAGES DIRECTORY */}
-          <section className="border-y border-white/10 bg-[#08090c] px-4 py-16 sm:px-6 lg:py-20">
+          {/* DARK OBSIDIAN SECTION: INTERACTIVE 3D HOLOGRAPHIC MODULE DECK */}
+          <section className="fw-3d-grid relative overflow-x-hidden border-y border-white/10 bg-[#07080b] px-4 py-16 sm:px-6 lg:py-24">
             <div className="mx-auto max-w-7xl">
               <ReelSection className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-                    20+ Dedicated Pages
+                    20+ Dedicated Capabilities
                   </p>
-                  <h2 className="mt-1 text-2xl font-black text-white sm:text-3xl">
-                    Explore Every Capability of Founders Workplace
+                  <h2 className="mt-1 text-2xl font-black text-white sm:text-4xl">
+                    Interactive 3D Capability Matrix
                   </h2>
                 </div>
                 <Link
@@ -698,140 +862,112 @@ export function Website3D() {
                 </Link>
               </ReelSection>
 
-              <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {SITE_PAGES.map((p, idx) => (
-                  <ReelSection key={p.slug}>
-                    <Link
-                      to={`/site/${p.slug}`}
-                      className="flex items-start justify-between gap-3 rounded-2xl border border-white/10 bg-zinc-950/90 p-4 transition-all hover:-translate-y-0.5 hover:border-zinc-500"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-mono text-[10px] text-zinc-500">
-                          {String(idx + 1).padStart(2, '0')} · {p.category}
-                        </span>
-                        <p className="mt-0.5 truncate text-sm font-bold text-white">{p.navTitle}</p>
-                        <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">{p.badge}</p>
-                      </div>
-                      <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-zinc-500" />
-                    </Link>
-                  </ReelSection>
-                ))}
+              <div className="mt-10 grid items-start gap-8 lg:grid-cols-12">
+                {/* Architectural Index List */}
+                <div className="grid gap-2 sm:grid-cols-2 lg:col-span-7">
+                  {SITE_PAGES.filter((p) => p.slug !== 'pricing').map((p, idx) => {
+                    const active = idx === selectedModuleIdx;
+                    return (
+                      <button
+                        key={p.slug}
+                        type="button"
+                        onMouseEnter={() => setSelectedModuleIdx(idx)}
+                        onClick={() => navigate(`/site/${p.slug}`)}
+                        className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                          active
+                            ? 'border-white bg-white text-neutral-950 shadow-lg'
+                            : 'border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/30 hover:text-white'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className={`font-mono text-[10px] ${active ? 'text-zinc-500' : 'text-zinc-500'}`}>
+                            {String(idx + 1).padStart(2, '0')} · {p.category}
+                          </span>
+                          <p className="truncate text-xs font-bold">{p.navTitle}</p>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Live 3D Holographic Preview Stage */}
+                {(() => {
+                  const list = SITE_PAGES.filter((p) => p.slug !== 'pricing');
+                  const current = list[selectedModuleIdx] ?? list[0];
+                  return (
+                    <div className="lg:col-span-5 lg:sticky lg:top-24">
+                      <Tilt3DCard>
+                        <div className="overflow-hidden rounded-3xl border border-white/20 bg-gradient-to-br from-zinc-900 via-neutral-950 to-zinc-900 p-5 shadow-[0_25px_70px_rgba(255,255,255,0.06)]">
+                          <div className="relative h-48 overflow-hidden rounded-2xl border border-white/10">
+                            <img
+                              src={current.heroImage}
+                              alt={current.navTitle}
+                              className="h-full w-full object-cover grayscale contrast-125"
+                            />
+                            <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-neutral-950">
+                              {current.badge}
+                            </span>
+                          </div>
+                          <h3 className="mt-4 text-xl font-black text-white break-words">{current.navTitle}</h3>
+                          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400 break-words">{current.subtitle}</p>
+                          <ul className="mt-4 space-y-1.5 text-xs text-zinc-300">
+                            {current.highlights.slice(0, 3).map((h) => (
+                              <li key={h.title} className="flex items-start gap-2">
+                                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />
+                                <span className="break-words">{h.title}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <Link
+                            to={`/site/${current.slug}`}
+                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-xs font-bold text-neutral-950 hover:bg-zinc-200"
+                          >
+                            Open {current.navTitle} <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+                      </Tilt3DCard>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </section>
 
-          {/* PRICING & GROWTH PLAN SECTION */}
+          {/* 3D ENTERPRISE DEPLOYMENT & LIVE DEMO CTA (NO PRICING) */}
           <section className="bg-white px-4 py-16 text-neutral-950 sm:px-6 lg:py-24">
-            <div className="mx-auto max-w-6xl">
-              <ReelSection className="text-center">
-                <h2 className="text-3xl font-black tracking-tight sm:text-4xl">
-                  Simple Growth Plans for Every Team
-                </h2>
-                <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-100 p-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setBillingYearly(false)}
-                    className={`rounded-full px-4 py-1.5 font-semibold ${
-                      !billingYearly ? 'bg-neutral-950 text-white' : 'text-zinc-600'
-                    }`}
-                  >
-                    Monthly
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBillingYearly(true)}
-                    className={`rounded-full px-4 py-1.5 font-semibold ${
-                      billingYearly ? 'bg-neutral-950 text-white' : 'text-zinc-600'
-                    }`}
-                  >
-                    Annual (Save 20%)
-                  </button>
-                </div>
-
-                <div className="mx-auto mt-6 max-w-md rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span>Team Size Estimator</span>
-                    <span className="font-mono text-neutral-950">{teamSize} Logins</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={10}
-                    max={500}
-                    step={10}
-                    value={teamSize}
-                    onChange={(e) => setTeamSize(Number(e.target.value))}
-                    className="mt-2 w-full accent-neutral-950"
-                  />
-                </div>
-              </ReelSection>
-
-              <div className="mt-10 grid gap-6 md:grid-cols-3">
-                {[
-                  {
-                    name: 'Starter',
-                    price: billingYearly ? '₹1,999' : '₹2,499',
-                    desc: 'Attendance, 4-Pin Geofencing & Employee Core',
-                    items: ['Up to 25 Logins', '4-Pin Square Geofence', 'Leave & Holiday Calendar', '1 GB File Vault'],
-                    dark: false,
-                  },
-                  {
-                    name: 'Growth Suite',
-                    price: billingYearly ? '₹4,999' : '₹5,999',
-                    desc: 'Full Workforce + Live GPS + CRM Pipeline',
-                    items: ['Up to 150 Logins', 'Live GPS + Face Kiosk', 'Automated Payroll & Payslips', 'CRM Leads, Deals & Billing'],
-                    dark: true,
-                  },
-                  {
-                    name: 'Enterprise',
-                    price: 'Custom',
-                    desc: 'Dedicated Multi-Branch & Biometric ADMS',
-                    items: ['500+ Logins', 'eSSL ADMS Biometric Sync', 'Gmail OAuth & AI Voice', '10+ GB Encrypted Vault'],
-                    dark: false,
-                  },
-                ].map((plan) => (
-                  <ReelSection key={plan.name}>
-                    <Tilt3DCard className="h-full">
-                      <div
-                        className={`flex h-full flex-col rounded-3xl border p-6 shadow-sm ${
-                          plan.dark
-                            ? 'border-neutral-800 bg-gradient-to-b from-neutral-950 to-zinc-900 text-white shadow-2xl'
-                            : 'border-zinc-200 bg-zinc-50 text-neutral-950'
-                        }`}
+            <div className="mx-auto max-w-5xl">
+              <ReelSection>
+                <Tilt3DCard>
+                  <div className="relative overflow-hidden rounded-3xl border border-zinc-200 bg-gradient-to-br from-neutral-950 via-zinc-900 to-neutral-950 p-8 text-center text-white shadow-2xl sm:p-12">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-200">
+                      <Sparkles className="h-3 w-3" /> Tailored Enterprise Deployment
+                    </span>
+                    <h2 className="mt-4 text-2xl font-black tracking-tight sm:text-4xl">
+                      Ready to Launch Your Custom Multi-Tenant Workspace?
+                    </h2>
+                    <p className="mx-auto mt-3 max-w-2xl text-xs leading-relaxed text-zinc-300 sm:text-sm">
+                      Get dedicated onboarding for your branches, biometric devices, custom website lead webhooks, and
+                      full HRMS + CRM automation—built around your team&apos;s exact workflow.
+                    </p>
+                    <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                      <Link
+                        to="/site/contact"
+                        className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-xs font-bold text-neutral-950 hover:bg-zinc-200"
                       >
-                        <h3 className="text-lg font-bold">{plan.name}</h3>
-                        <p className={`mt-1 text-xs ${plan.dark ? 'text-zinc-400' : 'text-zinc-600'}`}>{plan.desc}</p>
-                        <p className="mt-5 text-3xl font-black">
-                          {plan.price}
-                          {plan.price !== 'Custom' && (
-                            <span className={`text-xs font-normal ${plan.dark ? 'text-zinc-400' : 'text-zinc-500'}`}>
-                              {' '}
-                              /month
-                            </span>
-                          )}
-                        </p>
-                        <ul className="mt-5 flex-1 space-y-2.5 text-xs">
-                          {plan.items.map((item) => (
-                            <li key={item} className="flex items-center gap-2">
-                              <Check className={`h-3.5 w-3.5 ${plan.dark ? 'text-white' : 'text-neutral-950'}`} />
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        <Link
-                          to="/site/contact"
-                          className={`mt-6 block rounded-xl py-2.5 text-center text-xs font-bold ${
-                            plan.dark
-                              ? 'bg-white text-neutral-950 hover:bg-zinc-200'
-                              : 'bg-neutral-950 text-white hover:bg-zinc-800'
-                          }`}
-                        >
-                          Get Started
-                        </Link>
-                      </div>
-                    </Tilt3DCard>
-                  </ReelSection>
-                ))}
-              </div>
+                        Book Live Demo &amp; Consultation <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/login')}
+                        className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-3 text-xs font-semibold text-white hover:bg-white/20"
+                      >
+                        <LogIn className="h-4 w-4" /> Sign In to Workspace
+                      </button>
+                    </div>
+                  </div>
+                </Tilt3DCard>
+              </ReelSection>
             </div>
           </section>
         </main>
@@ -887,7 +1023,7 @@ export function Website3D() {
             <ul className="space-y-2 text-xs">
               <li><Link to="/login" className="hover:text-white">RBAC Sign In</Link></li>
               <li><Link to="/site/pwa-app" className="hover:text-white">Download PWA App</Link></li>
-              <li><Link to="/site/pricing" className="hover:text-white">Plans & Pricing</Link></li>
+              <li><Link to="/site/features" className="hover:text-white">Architecture</Link></li>
               <li><Link to="/site/about" className="hover:text-white">About PTS</Link></li>
               <li><Link to="/site/contact" className="hover:text-white">Contact Us</Link></li>
             </ul>

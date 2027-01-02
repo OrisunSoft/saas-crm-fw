@@ -360,14 +360,14 @@ export const SITE_PAGES: SitePageSpec[] = [
   {
     slug: 'pricing',
     category: 'Platform',
-    navTitle: 'Plans & Pricing',
-    badge: 'Flexible Growth',
-    title: 'Transparent Plans Built to Scale With Your Team',
+    navTitle: 'Enterprise Deployment',
+    badge: 'Tailored Architecture',
+    title: 'Modular Deployment Built Around Your Team',
     subtitle:
-      'Start with the exact modules you need—Attendance, Workforce, or CRM—and expand logins, managers, kiosks, and storage anytime.',
+      'Enable the exact modules you need—HRMS Attendance & Payroll, Live GPS & Kiosk, or Full CRM—and scale logins, branches, and storage anytime.',
     heroImage: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1400&q=80',
     metrics: [
-      { label: 'Setup Fee', value: '₹0' },
+      { label: 'Onboarding', value: 'Guided' },
       { label: 'Modules', value: 'Modular' },
       { label: 'Uptime', value: '99.9%' },
     ],
